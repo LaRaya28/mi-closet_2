@@ -105,3 +105,9 @@ test('generar: nunca choca, no repite hasta agotar, vacío si nada combina', () 
   a.deepEqual(v.sort(), ['i1+s2', 'i2+s1', 'i2+s2']);
   const mal = [chico[0], chico[2]]; a.deepEqual(L.sugerir({ prendas: mal, hoy: '2026-12-22', estricto: true }), []); a.equal(L.sugerir({ prendas: mal, hoy: '2026-12-22' }).length, 1);
 });
+
+test('hora de 12 y cielo para todos los códigos', () => {
+  for (const [h, m, s] of [[0, 5, '12:05 a. m.'], [9, 0, '9:00 a. m.'], [12, 0, '12:00 p. m.'], [22, 47, '10:47 p. m.']]) a.equal(L.hora(new Date(2026, 11, 22, h, m)).join(' '), s);
+  for (const c of [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]) for (const d of [true, false]) { const [t, i] = L.cielo(c, d); a.ok(t && t.length <= 15, c + t); a.match(i, /^i-/); }
+  a.deepEqual(L.cielo(0, false), ['Despejado', 'i-luna']); a.equal(L.cielo(81)[0], 'Aguaceros'); a.equal(L.cielo(75)[0], 'Nieve'); a.equal(L.cielo(63)[0], 'Lluvia');
+});

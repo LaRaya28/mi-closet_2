@@ -1,6 +1,7 @@
 import * as L from './logica.js';
 import * as D from './datos.js';
 import { recortar, alAvanzar } from './recorte.js';
+import * as K from './clima.js';
 const { S } = D, { esc } = L, $ = id => document.getElementById(id);
 const V = { vista: 'hoy', cat: '', q: '', orden: 'nuevas', oca: '', mes: '', clima: '', ocasion: '', giro: 0 };
 let A = { ids: [], cat: 'superior', id: null, dia: null, ocasion: '' }; // mesa de armar
@@ -20,6 +21,31 @@ const flat = (ids, vacio = '') => { const ps = vivas(ids); return ps.length ? L.
 const ficha = (p, a = 'prenda', mas = '') => `<button class="prenda" data-a="${a}" data-id="${esc(p.id)}" ${mas}><span class="foto">${img(p)}${p.sucia ? `<span class="sucia" title="Sucia">${ic('i-lavar')}</span>` : ''}</span><b>${esc(p.marca || L.UNO[p.cat])}</b><span class="n">${esc(nombre(p))}</span></button>`;
 const linea = (p, sub, der = '') => `<button class="linea" data-a="prenda" data-id="${esc(p.id)}"><span class="foto">${img(p)}</span><span><b>${esc(nombre(p))}</b><small>${sub}</small></span><span>${der}</span></button>`;
 const opts = (l, v, vacio) => (vacio != null ? `<option value="">${vacio}</option>` : '') + l.map(x => { const [k, t] = Array.isArray(x) ? x : [x, x[0].toUpperCase() + x.slice(1)]; return `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`; }).join('');
+
+// ---------- hora y clima
+const enHora = t => L.hora(new Date(t)).join(' ');
+let diaVisto = hoy();
+function pintarAhora() {
+  const [t, m] = L.hora(new Date()), b = $('hoy-clima'), x = K.actual(); $('hoy-hora').innerHTML = `${t}<small>${m}</small>`;
+  if (!D.local) return; // la página de Claude no puede consultar otros sitios
+  const [cielo, icono] = x ? L.cielo(x.cod, x.dia) : ['', 'i-nubesol']; b.hidden = false;
+  b.innerHTML = ic(icono) + `<span>${x ? `<b>${x.temp}°</b>${esc(cielo)}` : !K.C.lugar ? 'Poner clima' : K.C.pide ? 'Buscando…' : 'Sin clima'}</span>`;
+  b.setAttribute('aria-label', x ? `Clima: ${x.temp} grados, ${cielo}` : 'Clima'); if ($('hoja').open && $('cl-hoja')) hojaClima();
+}
+function minuto() { // al cambiar el minuto; si además cambió el día, se repinta todo
+  pintarAhora(); if (D.local) K.traer(); if (hoy() !== diaVisto) { diaVisto = hoy(); pintar(); }
+  setTimeout(minuto, 60050 - Date.now() % 6e4);
+}
+function hojaClima(mal = '') {
+  const x = K.actual(), { lugar, pide, error } = K.C, [cielo, icono] = x ? L.cielo(x.cod, x.dia) : [], n = v => v != null, aviso = mal || error;
+  const hoyDia = x ? [n(x.max) && n(x.min) && `Hoy entre ${x.min}° y ${x.max}°`, n(x.agua) && `${x.agua} % de probabilidad de lluvia`].filter(Boolean).join(', ') : '';
+  hoja(`<h2 id="cl-hoja">Clima${lugar?.nombre ? ' en ' + esc(lugar.nombre) : ''}</h2>
+  ${x ? `<div class="grado">${ic(icono)}<strong>${x.temp}°</strong><span>${esc(cielo)}${n(x.siente) ? `<br>Se siente como ${x.siente}°` : ''}</span></div><p class="nota">${hoyDia ? hoyDia + '. ' : ''}Actualizado a las ${enHora(x.cuando)}</p>` : pide ? '<p class="nota">Buscando…</p>' : ''}
+  ${aviso ? `<p class="aviso" role="status" style="margin:0">${esc(aviso)}</p>` : ''}
+  <div class="fila"><button class="btn" data-a="ubicar">Usar mi ubicación</button></div>
+  <div class="mini" role="group" aria-label="Escoger ciudad">${K.CIUDADES.map(([c]) => chip('ciudad', c, c, lugar?.nombre === c)).join('')}</div>
+  <p class="nota">Para el clima se manda su zona, redondeada a 1 km, a <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Sus fotos no.</p>`);
+}
 
 // ---------- pantallas
 function pintarHoy() {
@@ -82,7 +108,8 @@ function pintarMes() {
 let uso = null;
 function pintarDatos() {
   const h = hoy(), P = S.prendas, n = p => U.get(p.id)?.n || 0, r = respaldoHtml();
-  if ($('respaldo').html0 !== r) $('respaldo').innerHTML = $('respaldo').html0 = r; // no se repinta sin cambio: el selector de archivo abierto se perdería
+  if ($('respaldo').html0 !== r) $('respaldo').innerHTML = $('respaldo').html0 = r;
+  $('resp-bajar').hidden = !(D.puede.bajar && P.length); // los botones van fijos en index.html: repintar perdería el selector de archivo abierto
   if (!P.length) { $('datos').innerHTML = `<div class="vacio">Aquí salen sus más usadas, las olvidadas y el costo por uso, cuando tenga prendas.</div>`; return; }
   const valor = P.reduce((s, p) => s + (p.precio || 0), 0), top = [...P].filter(n).sort((a, b) => n(b) - n(a)).slice(0, 6), mx = n(top[0] || {}) || 1;
   const olv = L.olvidadas(P, U, h).slice(0, 6), costo = P.filter(p => p.precio && n(p)).map(p => [p, p.precio / n(p)]).sort((a, b) => a[1] - b[1]).slice(0, 6);
@@ -95,8 +122,7 @@ function pintarDatos() {
   <div class="bloque"><div class="cab"><h2>Qué hay en el clóset</h2></div>${cats.map(([t, k]) => `<div class="barra"><span>${t}</span><span><div style="width:${100 * k / mc}%"></div></span><span>${k}</span></div>`).join('')}</div></div>`;
 }
 const respaldoHtml = () => `<div class="cab"><h2>Respaldo y ajustes</h2></div><p class="nota">${D.local ? 'Todo queda solo en este teléfono. Si borra la app, se va: baje un respaldo seguido.' : 'Todo queda en su cuenta de Claude, privado.'} El respaldo es un archivo con prendas, fotos, outfits y calendario.${uso ? ` Fotos: ${(uso.bytes / 1e6).toFixed(1).replace('.', ',')} MB de ${Math.round(uso.maxBytes / 1e6)}.` : ''}</p>
-  ${D.puede.etiquetar ? `<label class="marca"><input type="checkbox" id="aj-claude" ${S.ajustes.etiquetar === false ? '' : 'checked'}><span>Etiquetar prendas nuevas con Claude</span></label>` : ''}
-  <div class="fila" style="margin-top:10px">${D.puede.bajar && S.prendas.length ? '<button class="btn" data-a="respaldar">Bajar respaldo</button>' : ''}<label class="btn suave archivo">Restaurar respaldo<input type="file" id="restaurar" accept=".json,application/json"></label></div>`;
+  ${D.puede.etiquetar ? `<label class="marca"><input type="checkbox" id="aj-claude" ${S.ajustes.etiquetar === false ? '' : 'checked'}><span>Etiquetar prendas nuevas con Claude</span></label>` : ''}`;
 
 const PINTA = { hoy: pintarHoy, closet: pintarCloset, outfits: pintarOutfits, calendario: pintarMes, datos: pintarDatos };
 let marco = 0;
@@ -294,6 +320,9 @@ async function marcarPuesto(id, ids) {
 
 // ---------- acciones
 const X = {
+  verClima: () => { hojaClima(); K.traer(); },
+  ubicar: async (d, b) => { b.disabled = true; b.textContent = 'Buscando…'; try { await K.ubicar(); } catch (e) { return hojaClima(e.message); } if (K.actual()) cerrarHoja(); },
+  ciudad: async d => { await K.poner(...K.CIUDADES.find(c => c[0] === d.v)); if (K.actual()) cerrarHoja(); },
   cerrar: (d, b) => b.closest('dialog').close(),
   agregar: () => { cerrarHoja(); $('con-claude').checked = S.ajustes.etiquetar !== false; $('ag-claude').hidden = !D.puede.etiquetar; if (!$('agregar').open) $('agregar').showModal(); botonGuardar(); },
   clima: d => { V.clima = V.clima === d.v ? '' : d.v; mecer(); }, ocasion: d => { V.ocasion = V.ocasion === d.v ? '' : d.v; mecer(); }, otras: () => { V.giro++; mecer(); },
@@ -349,10 +378,12 @@ document.addEventListener('change', e => {
 document.addEventListener('paste', e => { const f = [...e.clipboardData?.files || []]; if (f.length) { e.preventDefault(); X.agregar(); meter(f); } });
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { X.agregar(); meter(e.dataTransfer.files); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pintar(); }); // por si cambió el día
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; diaVisto = hoy(); pintar(); pintarAhora(); if (D.local) K.traer(); }); // por si cambió el día
 addEventListener('hashchange', ir);
 addEventListener('claude:export', e => e.detail.setRows('#rejilla', S.prendas.map(p => ({ Prenda: nombre(p), Marca: p.marca || '', Categoría: L.UNO[p.cat] || '', Color: p.color || '', Precio: p.precio ? L.colones(p.precio) : '', Usos: String(U.get(p.id)?.n || 0), Sucia: p.sucia ? 'sí' : 'no' }))));
 
+if (D.local) K.iniciar(pintarAhora);
+minuto();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ V, A: $('armar').open ? A : null }));
 const arrancar = d => { if (d?.V) Object.assign(V, d.V); ir(); D.abrir(k => { pintar(); if (S.listo && d?.A) { const a = d.A; d = null; pintar(); setTimeout(() => abrirMesa(a)); } }); };
