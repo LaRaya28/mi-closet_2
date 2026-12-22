@@ -2,6 +2,7 @@ import * as L from './logica.js';
 import * as D from './datos.js';
 import { recortar, alAvanzar } from './recorte.js';
 import * as K from './clima.js';
+import * as M from './movimiento.js';
 const { S } = D, { esc } = L, $ = id => document.getElementById(id);
 const V = { vista: 'hoy', cat: '', q: '', orden: 'nuevas', oca: '', mes: '', clima: '', ocasion: '', giro: 0 };
 let A = { ids: [], cat: 'superior', id: null, dia: null, ocasion: '' }; // mesa de armar
@@ -130,11 +131,12 @@ function pintar() {
   porId = new Map(S.prendas.map(p => [p.id, p])); U = L.usos(S.dias);
   cancelAnimationFrame(marco); marco = requestAnimationFrame(() => { PINTA[V.vista](); if ($('armar').open) pintarMesa(); $('ag-claude').hidden = !D.puede.etiquetar; });
 }
+let vistaAntes = '';
 function ir() {
   const v = location.hash.slice(1); V.vista = PINTA[v] ? v : 'hoy';
   for (const k in PINTA) $('v-' + k).hidden = k !== V.vista;
   for (const a of document.querySelectorAll('#nav a')) a.hash === '#' + V.vista ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  $('resp-estado').textContent = ''; scrollTo(0, 0); pintar();
+  $('resp-estado').textContent = ''; scrollTo(0, 0); pintar(); M.pestana(vistaAntes, V.vista); vistaAntes = V.vista;
   if (V.vista === 'datos') D.espacio().then(u => { uso = u; if (V.vista === 'datos') pintar(); });
 }
 
@@ -275,7 +277,7 @@ function generar() {
   const antes = G.ids && L.nucleo(G.ids, porId); let ids = L.sugerir({ ...base, evitar: G.vistos })[0], aviso = '';
   if (!ids && G.vistos.length) { G.vistos = []; ids = L.sugerir(base)[0]; if (ids) aviso = L.nucleo(ids, porId) === antes ? 'Es la única que combina con lo limpio.' : 'Ya vio todas las que combinan. Van otra vez.'; }
   G.ids = ids || null; if (ids) G.vistos.push(L.nucleo(ids, porId));
-  pintarGen(); if (aviso) decir(aviso);
+  const otra = $('hoja').open; pintarGen(); if (otra) M.aparecer($('hoja-in').querySelector('.gen'), { escala: 0.96 }); if (aviso) decir(aviso);
 }
 function pintarGen() {
   const x = $('hoja-in').querySelector('.chips')?.scrollLeft || 0, ps = vivas(G.ids), falta = L.faltante(S.prendas), filtro = G.clima || G.ocasion;
@@ -323,10 +325,10 @@ const X = {
   verClima: () => { hojaClima(); K.traer(); },
   ubicar: async (d, b) => { b.disabled = true; b.textContent = 'Buscando…'; try { await K.ubicar(); } catch (e) { return hojaClima(e.message); } if (K.actual()) cerrarHoja(); },
   ciudad: async d => { await K.poner(...K.CIUDADES.find(c => c[0] === d.v)); if (K.actual()) cerrarHoja(); },
-  cerrar: (d, b) => b.closest('dialog').close(),
+  cerrar: (d, b) => M.salir(b.closest('dialog')),
   agregar: () => { cerrarHoja(); $('con-claude').checked = S.ajustes.etiquetar !== false; $('ag-claude').hidden = !D.puede.etiquetar; if (!$('agregar').open) $('agregar').showModal(); botonGuardar(); },
   clima: d => { V.clima = V.clima === d.v ? '' : d.v; mecer(); }, ocasion: d => { V.ocasion = V.ocasion === d.v ? '' : d.v; mecer(); }, otras: () => { V.giro++; mecer(); },
-  cat: d => { V.cat = d.v; pintarCloset(); }, oca: d => { V.oca = d.v; pintarOutfits(); }, mes: d => { V.mes = L.sumarMes(V.mes, +d.n); pintarMes(); },
+  cat: d => { V.cat = d.v; pintarCloset(); M.aparecer($('rejilla'), { y: 8 }); }, oca: d => { V.oca = d.v; pintarOutfits(); M.aparecer($('outfits-lista'), { y: 8 }); }, mes: d => { V.mes = L.sumarMes(V.mes, +d.n); pintarMes(); M.aparecer($('mes'), { x: 22 * d.n }); },
   puesto: d => marcarPuesto(hoy(), d.ids.split(' ')), confirmar: d => marcarPuesto(d.id, dia(d.id).prendas), noPuesto: () => D.cambiar('dias', hoy(), { usado: false }),
   alternarDia: async d => { const x = dia(d.id); if (!x.usado) return marcarPuesto(d.id, x.prendas); await D.cambiar('dias', d.id, { usado: false }); cerrarHoja(); },
   quitarDia: async d => { const x = dia(d.id); await D.quitar('dias', d.id); cerrarHoja(); decir('Quitado', 'Deshacer', () => D.poner('dias', d.id, x)); },
@@ -336,8 +338,8 @@ const X = {
   prenda: d => hojaPrenda(d.id), outfit: d => hojaOutfit(d.id),
   retocar: d => abrirMesa({ ids: d.ids.split(' ') }), armar: () => abrirMesa({}), armarCon: d => abrirMesa({ ids: [d.id], cat: porId.get(d.id).cat === 'superior' ? 'inferior' : 'superior' }),
   editarOutfit: d => { const o = S.outfits.find(x => x.id === d.id); abrirMesa({ id: o.id, ids: o.prendas, nombre: o.nombre, ocasion: o.ocasion }); },
-  catMesa: d => { A.cat = d.v; pintarMesa(); $('ar-prendas').scrollTop = 0; }, poner: d => { A.ids = L.alternar(A.ids, porId.get(d.id), porId); pintarMesa(); }, vaciar: () => { A.ids = []; pintarMesa(); },
-  completar: () => { const base = A.base && L.clave(A.sale || []) === L.clave(A.ids) ? A.base : [...A.ids]; const r = L.sugerir({ prendas: S.prendas, dias: S.dias, hoy: A.dia || hoy(), ocasion: A.ocasion, semilla: ++V.giro, n: 1, fijas: base })[0]; if (!r) return decir('No encontré con qué completar. Pruebe sin ocasión o agregue prendas.'); A.base = base; A.sale = A.ids = r; pintarMesa(); },
+  catMesa: d => { A.cat = d.v; pintarMesa(); $('ar-prendas').scrollTop = 0; M.aparecer($('ar-prendas'), { y: 8 }); }, poner: d => { A.ids = L.alternar(A.ids, porId.get(d.id), porId); pintarMesa(); M.aparecer($('ar-lienzo').querySelector(`[data-pieza="${CSS.escape(d.id)}"]`), { escala: 0.86, desde: 0 }); }, vaciar: () => { A.ids = []; pintarMesa(); },
+  completar: () => { const base = A.base && L.clave(A.sale || []) === L.clave(A.ids) ? A.base : [...A.ids]; const r = L.sugerir({ prendas: S.prendas, dias: S.dias, hoy: A.dia || hoy(), ocasion: A.ocasion, semilla: ++V.giro, n: 1, fijas: base })[0]; if (!r) return decir('No encontré con qué completar. Pruebe sin ocasión o agregue prendas.'); A.base = base; A.sale = A.ids = r; pintarMesa(); M.aparecer($('ar-lienzo'), { escala: 0.96 }); },
   guardarOutfit: async () => {
     if (!A.ids.length) return;
     if (A.dia) { await ponerDia(A.dia, A.ids, !!dia(A.dia)?.usado); $('armar').close(); return decir('Planeado para ' + corto(A.dia)); }
@@ -365,7 +367,7 @@ const X = {
 function mecer() { const c = $('hoy-outfits'); pintarHoy(); c.classList.remove('nuevo'); void c.offsetWidth; c.classList.add('nuevo'); c.scrollTo({ left: 0 }); }
 document.addEventListener('click', e => {
   const z = e.target.closest('#ar-lienzo [data-pieza]'); if (z) { A.ids = A.ids.filter(x => x !== z.dataset.pieza); return pintarMesa(); }
-  if (e.target === $('hoja')) return cerrarHoja();
+  if (e.target === $('hoja')) return M.salir($('hoja'));
   const b = e.target.closest('[data-a]'); if (!b || b.ocupado) return;
   b.ocupado = true; correr(() => X[b.dataset.a](b.dataset, b)).finally(() => { b.ocupado = false; });
 });
@@ -382,6 +384,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 addEventListener('hashchange', ir);
 addEventListener('claude:export', e => e.detail.setRows('#rejilla', S.prendas.map(p => ({ Prenda: nombre(p), Marca: p.marca || '', Categoría: L.UNO[p.cat] || '', Color: p.color || '', Precio: p.precio ? L.colones(p.precio) : '', Usos: String(U.get(p.id)?.n || 0), Sucia: p.sucia ? 'sí' : 'no' }))));
 
+M.botones();
 if (D.local) K.iniciar(pintarAhora);
 minuto();
 const hot = window.claude?.hot;
