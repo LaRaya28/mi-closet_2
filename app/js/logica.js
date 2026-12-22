@@ -1,0 +1,262 @@
+// Funciones puras: sin DOM, sin red. Probadas en test/logica.test.mjs
+export const CATS = [
+  ['superior', 'Camisas'], ['abrigo', 'Abrigos'], ['inferior', 'Pantalones'], ['entero', 'Vestidos y enteros'],
+  ['calzado', 'Zapatos'], ['gorra', 'Gorras'], ['accesorio', 'Accesorios'],
+];
+export const UNO = { superior: 'Camisa', abrigo: 'Abrigo', inferior: 'Pantalón', entero: 'Entero', calzado: 'Zapatos', gorra: 'Gorra', accesorio: 'Accesorio' };
+export const OCASIONES = [['casual', 'Casual'], ['trabajo', 'Trabajo'], ['salir', 'Salir'], ['deporte', 'Deporte'], ['formal', 'Formal']];
+export const CLIMAS = [['calor', 'Calor'], ['fresco', 'Fresco'], ['lluvia', 'Lluvia']];
+export const COLORES = ['negro', 'blanco', 'gris', 'beige', 'café', 'azul marino', 'azul', 'celeste', 'verde', 'verde oliva', 'amarillo', 'naranja', 'rojo', 'vino', 'rosado', 'morado'];
+const FEM = { negro: 'negra', blanco: 'blanca', amarillo: 'amarilla', rojo: 'roja', rosado: 'rosada', morado: 'morada' };
+const PLU = { gris: 'grises', azul: 'azules', café: 'cafés', celeste: 'celestes', verde: 'verdes' };
+// "Camisa roja", "Zapatos grises"
+export function llamar(p) {
+  const c = p.color || '', d = p.cat === 'superior' || p.cat === 'gorra' ? FEM[c] || c : p.cat === 'calzado' ? PLU[c] || (FEM[c] ? c + 's' : c) : c;
+  return p.nombre || [UNO[p.cat], d].filter(Boolean).join(' ');
+}
+const NEUTROS = new Set(['negro', 'blanco', 'gris', 'beige', 'café', 'azul marino']);
+const MAXIMO = { superior: 2, abrigo: 1, inferior: 1, entero: 1, calzado: 1, gorra: 1, accesorio: 4 };
+const ORDEN = Object.fromEntries(CATS.map(([k], i) => [k, i]));
+const claves = l => new Set(l.map(x => x[0]));
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- fechas (siempre locales, texto AAAA-MM-DD)
+const p2 = n => String(n).padStart(2, '0');
+export const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+export const fecha = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d, 12); };
+export const sumarDias = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); return iso(d); };
+export const diasEntre = (a, b) => Math.round((fecha(b) - fecha(a)) / 864e5);
+/** Celdas del mes (lunes primero); null antes del día 1. `mes` = 'AAAA-MM' */
+export function celdasMes(mes) {
+  const [a, m] = mes.split('-').map(Number), n = new Date(a, m, 0).getDate();
+  const hueco = (new Date(a, m - 1, 1).getDay() + 6) % 7;
+  return [...Array(hueco).fill(null), ...Array.from({ length: n }, (_, i) => `${mes}-${p2(i + 1)}`)];
+}
+export const sumarMes = (mes, n) => { const [a, m] = mes.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1, 12)).slice(0, 7); };
+
+// ---------- usos
+/** Map id -> {n, ultimo}. Solo cuentan los días marcados "me lo puse". */
+export function usos(dias) {
+  const r = new Map();
+  for (const d of dias) if (d.usado) for (const id of new Set(d.prendas || [])) {
+    const u = r.get(id) || { n: 0, ultimo: '' };
+    u.n++; if (d.id > u.ultimo) u.ultimo = d.id;
+    r.set(id, u);
+  }
+  return r;
+}
+export function porcentajeUsado(prendas, dias, desde, hasta) {
+  if (!prendas.length) return 0;
+  const u = usos(dias.filter(d => d.id >= desde && d.id <= hasta));
+  return Math.round(100 * prendas.filter(p => u.has(p.id)).length / prendas.length);
+}
+/** Sin ponerse en `limite` días (desde el último uso o, si nunca, desde que se agregó). */
+export function olvidadas(prendas, u, hoy, limite = 60) {
+  return prendas.map(p => ({ p, dias: diasEntre(u.get(p.id)?.ultimo || p.creada || hoy, hoy) }))
+    .filter(x => x.dias >= limite).sort((a, b) => b.dias - a.dias);
+}
+
+// ---------- outfits
+export const clave = ids => [...new Set(ids)].sort().join('+');
+/** Lo que hace que dos outfits sean "el mismo": todo menos gorra y accesorios. */
+export const nucleo = (ids, porId) => clave(ids.filter(id => porId.has(id) && !['gorra', 'accesorio'].includes(porId.get(id).cat)));
+export function alternar(sel, prenda, porId) {
+  if (sel.includes(prenda.id)) return sel.filter(x => x !== prenda.id);
+  const cat = id => porId.get(id)?.cat;
+  let r = sel.filter(id => porId.has(id));
+  if (prenda.cat === 'entero') r = r.filter(id => !['superior', 'inferior'].includes(cat(id)));
+  if (['superior', 'inferior'].includes(prenda.cat)) r = r.filter(id => cat(id) !== 'entero');
+  const iguales = r.filter(id => cat(id) === prenda.cat);
+  if (iguales.length >= MAXIMO[prenda.cat]) r = r.filter(id => id !== iguales[0]);
+  return [...r, prenda.id];
+}
+export const ordenar = ps => [...ps].sort((a, b) => ORDEN[a.cat] - ORDEN[b.cat]);
+export function nombreOutfit(ps) {
+  const n = ordenar(ps).filter(p => !['gorra', 'accesorio'].includes(p.cat)).slice(0, 2)
+    .map(p => p.nombre || llamar(p).toLowerCase());
+  const s = n.join(' y ') || 'Outfit';
+  return (s[0].toUpperCase() + s.slice(1)).slice(0, 60);
+}
+
+/** Flat lay: cajas en % dentro del lienzo, sin traslapes. */
+export function colocar(ps) {
+  const o = ordenar(ps), de = c => o.filter(p => p.cat === c);
+  const izq = [], der = [];
+  const tops = de('superior'), abr = de('abrigo');
+  if (de('entero').length) { izq.push([de('entero')[0], 90]); der.push(...abr.map(p => [p, 40]), ...tops.map(p => [p, 34])); }
+  else {
+    const arriba = [...abr, ...tops];
+    if (arriba.length) izq.push([arriba[0], 44]);
+    der.push(...arriba.slice(1).map(p => [p, 36]));
+    izq.push(...de('inferior').map(p => [p, 52]));
+  }
+  der.push(...de('gorra').map(p => [p, 24]));
+  const acc = de('accesorio');
+  for (let i = 0; i < acc.length; i += 2) der.push([acc.slice(i, i + 2), 20]);
+  der.push(...de('calzado').map(p => [p, 28]));
+  const cajas = [];
+  const pila = (lista, x, w, abajo) => {
+    const total = lista.reduce((s, [, h]) => s + h, 0), k = Math.min(1, 96 / total), sep = lista.length > 1 ? Math.min(6, (96 - total * k) / (lista.length - 1)) : 0;
+    const alto = total * k + sep * (lista.length - 1);
+    let y = abajo ? 98 - alto : 50 - alto / 2; // los zapatos van abajo, a la altura del ruedo
+    for (const [q, h0] of lista) {
+      const h = h0 * k, fila = Array.isArray(q) ? q : [q], a = w / fila.length;
+      fila.forEach((p, i) => cajas.push({ id: p.id, x: x + i * a + 1, y: y + 1, w: a - 2, h: h - 2 }));
+      y += h + sep;
+    }
+  };
+  if (izq.length && der.length) { pila(izq, 2, 56); pila(der, 59, 39, de('calzado').length > 0); }
+  else pila(izq.length ? izq : der, 14, 72);
+  return cajas;
+}
+
+export function azar(semilla) {
+  let h = 1779033703;
+  for (const c of String(semilla)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19;
+  return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+export function armonia(ps) {
+  const c = ps.map(p => p.color).filter(Boolean), vivos = new Set(c.filter(x => !NEUTROS.has(x)));
+  if (!c.length) return 0;
+  let s = [0.5, 1, 0.3, -0.8][Math.min(3, vivos.size)];
+  if (new Set(c).size === 1 && c.length > 2) s -= 0.3;
+  return s;
+}
+/**
+ * Hasta `n` outfits. Nunca usa ropa sucia ni repite un núcleo usado o planeado
+ * entre hoy-14 y hoy+7. `fijas`: ids que deben quedar (botón Completar).
+ */
+export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', semilla = '', n = 3, fijas = [] }) {
+  const porId = new Map(prendas.map(p => [p.id, p])), r = azar(hoy + semilla), u = usos(dias);
+  const vale = (lista, v) => !v || !lista?.length || lista.includes(v);
+  const fijo = fijas.map(id => porId.get(id)).filter(Boolean), hay = c => fijo.filter(p => p.cat === c);
+  const libres = prendas.filter(p => !p.sucia && !fijas.includes(p.id) && vale(p.ocasiones, ocasion) && vale(p.climas, clima));
+  const nota = new Map(prendas.map(p => {
+    const ult = u.get(p.id)?.ultimo, d = ult ? Math.max(0, diasEntre(ult, hoy)) : 45;
+    return [p.id, Math.min(d, 45) / 45 + (ocasion && p.ocasiones?.includes(ocasion) ? 0.4 : 0) + (clima && p.climas?.includes(clima) ? 0.3 : 0) + r() * 0.9];
+  }));
+  const top = (c, k) => hay(c).length ? [null] : libres.filter(p => p.cat === c).sort((a, b) => nota.get(b.id) - nota.get(a.id)).slice(0, k);
+  const o1 = l => l.length ? l : [null];
+  const usados = new Set(dias.filter(d => { const x = diasEntre(d.id, hoy); return x <= 14 && x >= -7; }).map(d => nucleo(d.prendas || [], porId)));
+  const bases = [];
+  if (!hay('entero').length) for (const s of top('superior', 12)) for (const i of top('inferior', 12)) bases.push([s, i]);
+  if (!hay('superior').length && !hay('inferior').length) for (const e of top('entero', 6)) bases.push([e]);
+  const zap = o1(top('calzado', 8)), abr = clima && clima !== 'calor' ? o1(top('abrigo', 5)) : [null];
+  const gor = top('gorra', 4), acc = top('accesorio', 6);
+  let cand = [];
+  for (const b of bases) for (const z of zap) for (const a of abr) {
+    const ps = [...fijo, ...[...b, z, a].filter(Boolean)];
+    if (usados.has(nucleo(ps.map(p => p.id), porId))) continue;
+    cand.push({ ps, nota: ps.reduce((s, p) => s + nota.get(p.id), 0) / ps.length + armonia(ps) });
+  }
+  const salida = [], gasto = new Map();
+  while (salida.length < n && cand.length) {
+    let mejor = null, mx = -Infinity;
+    for (const c of cand) {
+      const v = c.nota - c.ps.reduce((s, p) => s + (fijas.includes(p.id) ? 0 : (gasto.get(p.id) || 0) * (p.cat === 'calzado' ? 0.35 : 0.9)), 0);
+      if (v > mx) mx = v, mejor = c;
+    }
+    const ps = [...mejor.ps];
+    // extras: se rifan para que no salga siempre lo mismo
+    const extra = l => { const e = l.filter(p => p && !ps.includes(p)).sort((a, b) => (gasto.get(a.id) || 0) - (gasto.get(b.id) || 0) || nota.get(b.id) - nota.get(a.id))[0]; if (e && armonia([...ps, e]) >= armonia(ps) - 0.4) ps.push(e); };
+    if (ocasion !== 'formal' && r() < 0.5) extra(gor);
+    if (r() < 0.7) extra(acc);
+    for (const p of ps) gasto.set(p.id, (gasto.get(p.id) || 0) + 1);
+    salida.push(ordenar(ps).map(p => p.id));
+    const k = clave(mejor.ps.map(p => p.id));
+    cand = cand.filter(c => clave(c.ps.map(p => p.id)) !== k);
+  }
+  return salida;
+}
+/** Qué falta (limpio) para poder sugerir; '' si alcanza. */
+export function faltante(prendas) {
+  const l = c => prendas.some(p => p.cat === c && !p.sucia);
+  if (l('entero') || (l('superior') && l('inferior'))) return '';
+  return !l('superior') && !l('inferior') ? 'una camisa y un pantalón' : l('superior') ? 'un pantalón' : 'una camisa';
+}
+
+// ---------- imagen
+/** Máscara 0-255: sube contraste y borra manchas sueltas (rayas del piso, etiquetas). Devuelve copia. */
+export function limpiarMascara(m, w, h) {
+  const s = Uint8ClampedArray.from(m, v => (v - 38) * 255 / 180), marca = new Int32Array(w * h), pila = [], areas = [0];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] < 128 || marca[i]) continue;
+    const k = areas.length; let a = 0; pila.push(i); marca[i] = k;
+    while (pila.length) {
+      const j = pila.pop(), x = j % w; a++;
+      for (const q of [x ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w])
+        if (q >= 0 && q < s.length && s[q] >= 128 && !marca[q]) marca[q] = k, pila.push(q);
+    }
+    areas.push(a);
+  }
+  const mayor = Math.max(...areas), vive = areas.map(a => a > 0 && a >= mayor * 0.08);
+  // un píxel suave (borde) vive solo si toca, a 2 px, una mancha que vive
+  for (let i = 0; i < s.length; i++) {
+    if (!s[i]) continue;
+    if (marca[i]) { if (!vive[marca[i]]) s[i] = 0; continue; }
+    const x = i % w, y = i / w | 0; let ok = false;
+    for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X >= 0 && X < w && Y >= 0 && Y < h && vive[marca[Y * w + X]]) { ok = true; break; }
+    }
+    if (!ok) s[i] = 0;
+  }
+  // rayas finas pegadas a la prenda (juntas del piso): se van solo si son poca cosa; una cadena, que es toda fina, queda
+  const nucleo = new Uint8Array(w * h), cerca = new Uint8Array(w * h); let total = 0, fino = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    let ok = true; for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (s[(y + dy) * w + x + dx] < 128) { ok = false; break; }
+    if (ok) nucleo[y * w + x] = 1;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (nucleo[y * w + x])
+    for (let Y = Math.max(0, y - 3); Y <= Math.min(h - 1, y + 3); Y++) for (let X = Math.max(0, x - 3); X <= Math.min(w - 1, x + 3); X++) cerca[Y * w + X] = 1;
+  for (let i = 0; i < s.length; i++) if (s[i] >= 128) { total++; if (!cerca[i]) fino++; }
+  if (fino && fino < total * 0.03) for (let i = 0; i < s.length; i++) if (!cerca[i]) s[i] = 0;
+  return s;
+}
+/** Caja que contiene lo visible, o null si casi no hay nada (<1,5 %). `paso`/`desfase`: 1/0 máscara, 4/3 RGBA */
+export function caja(d, w, h, paso = 1, desfase = 0) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+  for (let y = 0, i = desfase; y < h; y++) for (let x = 0; x < w; x++, i += paso) if (d[i] > 40) {
+    n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return n < w * h * 0.015 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+export function nombreColor(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60;
+  if (l < 0.13 || (l < 0.2 && s < 0.25)) return 'negro';
+  if (l > 0.9 || (l > 0.82 && s < 0.18)) return 'blanco';
+  if (s < 0.12) return l < 0.24 ? 'negro' : 'gris';
+  if (h >= 200 && h < 255) return l < 0.3 ? 'azul marino' : l > 0.66 ? 'celeste' : s < 0.18 ? 'gris' : 'azul';
+  if (h >= 170 && h < 200) return l > 0.6 ? 'celeste' : 'azul';
+  if (h >= 75 && h < 170) return l < 0.45 && h < 110 && s < 0.5 ? 'verde oliva' : 'verde';
+  if (h >= 255 && h < 300) return 'morado';
+  if (h >= 300 && h < 345) return l < 0.32 ? 'vino' : 'rosado';
+  if (h >= 345 || h < 14) return l < 0.32 ? 'vino' : l > 0.68 ? 'rosado' : 'rojo';
+  if (l > 0.68 && s < 0.6) return 'beige';
+  if (h < 45 && (l < 0.42 || s < 0.45)) return l > 0.58 ? 'beige' : 'café';
+  if (h < 42) return 'naranja';
+  if (l < 0.42) return 'verde oliva';
+  return s < 0.35 ? 'beige' : 'amarillo';
+}
+export function colorDominante(rgba) {
+  const c = {};
+  for (let i = 0; i < rgba.length; i += 16) if (rgba[i + 3] > 200) { const k = nombreColor(rgba[i], rgba[i + 1], rgba[i + 2]); c[k] = (c[k] || 0) + 1; }
+  return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+// ---------- entrada de afuera (Claude, respaldo): solo pasa lo conocido
+const texto = (v, n) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
+const lista = (v, ok) => Array.isArray(v) ? [...new Set(v.filter(x => ok.has(x)))] : [];
+export function etiquetas(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const marca = texto(x.marca, 40);
+  return {
+    nombre: texto(x.nombre, 60), marca: /^(desconocid|sin marca|ningun|unknown|n\/a|null)/i.test(marca) ? '' : marca,
+    cat: claves(CATS).has(x.cat) ? x.cat : '', color: COLORES.includes(x.color) ? x.color : '',
+    ocasiones: lista(x.ocasiones, claves(OCASIONES)), climas: lista(x.climas, claves(CLIMAS)),
+  };
+}
+export const precio = v => { const n = Number(String(v ?? '').replace(/[^\d]/g, '')); return n > 0 && n < 1e9 ? n : 0; };
+export const colones = n => '₡' + Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ' ');
