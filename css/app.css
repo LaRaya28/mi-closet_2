@@ -25,7 +25,11 @@ select{appearance:none;padding-right:32px;background-image:linear-gradient(45deg
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--vino);flex:none;margin:0}
 .vacio{padding:36px 0;text-align:center;color:var(--gris);display:grid;gap:14px;justify-items:center;grid-column:1/-1}.vacio strong{color:var(--ink);font-size:20px}
 
-/* Hoy: riel con outfits colgados */
+/* Hoy: hora, clima y riel con outfits colgados */
+.ahora time{font-size:40px;line-height:1;font-weight:700;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}.ahora time small{font-size:16px;font-weight:600;letter-spacing:0;margin-left:5px}
+#hoy-clima{display:flex;align-items:center;gap:8px;margin-left:auto;min-height:48px;text-align:left;padding:0 4px;border-radius:12px;line-height:1.15}#hoy-clima svg{width:30px;height:30px;color:var(--manteca)}#hoy-clima b{display:block;font-size:20px}#hoy-clima span{overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.fecha{margin-top:8px}.fecha h1{font-size:23px;letter-spacing:-.01em}.fecha p{color:#e9b9c8;min-height:1.45em}
+.grado{display:flex;align-items:center;gap:14px}.grado svg{width:56px;height:56px;color:var(--fuerte)}.grado strong{font-size:52px;line-height:1;letter-spacing:-.03em}
 .vino{overflow-x:clip;background:var(--vino);color:var(--sobre);padding:max(18px,env(safe-area-inset-top,0px)) var(--lado) 26px}
 .vino>*{max-width:1208px;margin-inline:auto}.vino .cab p{color:#e9b9c8}.vino h1::first-letter{text-transform:uppercase}
 .vino .ico:hover{background:#ffffff1f}.vino .chips{margin:10px calc(var(--lado)*-1) 0;max-width:none}.vino .chip{background:#ffffff1a}.vino .chip[aria-pressed=true]{background:var(--manteca);color:#3a0a1d}

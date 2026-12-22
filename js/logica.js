@@ -34,6 +34,22 @@ export function celdasMes(mes) {
 }
 export const sumarMes = (mes, n) => { const [a, m] = mes.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1, 12)).slice(0, 7); };
 
+/** ['10:47', 'p. m.'] */
+export const hora = d => [`${d.getHours() % 12 || 12}:${p2(d.getMinutes())}`, d.getHours() < 12 ? 'a. m.' : 'p. m.'];
+/** Código WMO -> [texto, ícono] */
+export function cielo(cod, dia = true) {
+  if (cod <= 1) return [cod ? 'Casi despejado' : 'Despejado', dia ? 'i-hoy' : 'i-luna'];
+  if (cod === 2) return ['Algo nublado', dia ? 'i-nubesol' : 'i-nube'];
+  if (cod === 3) return ['Nublado', 'i-nube'];
+  if (cod === 45 || cod === 48) return ['Neblina', 'i-neblina'];
+  if (cod >= 51 && cod <= 57) return ['Llovizna', 'i-lluvia'];
+  if (cod >= 61 && cod <= 67) return [{ 61: 'Lluvia ligera', 65: 'Lluvia fuerte' }[cod] || 'Lluvia', 'i-lluvia'];
+  if (cod >= 80 && cod <= 82) return [cod === 82 ? 'Aguacero fuerte' : 'Aguaceros', 'i-lluvia'];
+  if (cod >= 71 && cod <= 86) return ['Nieve', 'i-nube'];
+  if (cod >= 95) return ['Tormenta', 'i-rayo'];
+  return ['', 'i-nube'];
+}
+
 // ---------- usos
 /** Map id -> {n, ultimo}. Solo cuentan los días marcados "me lo puse". */
 export function usos(dias) {

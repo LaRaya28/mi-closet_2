@@ -92,6 +92,8 @@ const idOk = x => typeof x === 'string' && /^[\w-]{1,60}$/.test(x), idsOk = l =>
 export async function restaurar(archivo, avance) {
   let r; try { r = JSON.parse(await archivo.text()); } catch { throw new Error('Ese archivo no es un respaldo.'); }
   if (r?.app !== 'mi-closet' || !Array.isArray(r.prendas)) throw new Error('Ese archivo no es un respaldo de Mi clóset.');
+  for (let i = 0; !S.listo && i < 100; i++) await new Promise(r => setTimeout(r, 100)); // sin saber qué hay, se podría pisar
+  if (!S.listo) throw new Error(S.error || 'El clóset no ha abierto. Pruebe otra vez.');
   const hay = k => new Set(S[k].map(x => x.id)); let n = 0; const ya = { p: hay('prendas'), o: hay('outfits'), d: hay('dias') };
   for (const [i, p] of r.prendas.entries()) {
     avance(i, r.prendas.length); if (!idOk(p?.id) || ya.p.has(p.id)) continue;

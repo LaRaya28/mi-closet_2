@@ -1,3 +1,4 @@
 U-2-Net (u2netp): Apache-2.0, github.com/xuebinqin/U-2-Net
 ONNX Runtime Web 1.18.0: MIT, github.com/microsoft/onnxruntime
 Familjen Grotesk: SIL OFL 1.1, github.com/familjen/Familjen-Grotesk
+Datos del clima: Open-Meteo.com, CC BY 4.0
