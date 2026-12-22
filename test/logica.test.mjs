@@ -81,3 +81,27 @@ test('el nombre automático concuerda con la prenda', () => {
   for (const [cat, color, sale] of casos) a.equal(L.llamar({ cat, color }), sale);
   a.equal(L.llamar({ nombre: 'La favorita', cat: 'superior', color: 'rojo' }), 'La favorita');
 });
+
+test('combina: qué choca, qué va y por qué', () => {
+  const o = (s, i, z, x = {}) => [P('s', 'superior', { color: s, ...x.s }), P('i', 'inferior', { color: i, ...x.i }), P('z', 'calzado', { color: z, ...x.z })];
+  for (const [s, i, z] of [['rojo', 'verde', 'blanco'], ['naranja', 'morado', 'negro'], ['blanco', 'verde', 'rojo']]) { const c = L.combina(o(s, i, z)); a.equal(c.ok, false); a.match(c.porque, /chocan/); }
+  const bien = L.combina(o('rojo', 'negro', 'blanco')); a.equal(bien.nivel, 'Combina muy bien'); a.equal(bien.porque, 'El rojo se luce y el negro y el blanco lo acompañan.');
+  a.match(L.combina(o('blanco', 'azul marino', 'café')).porque, /neutros/); a.ok(L.combina(o('rosado', 'verde oliva', 'blanco')).porque.startsWith('Rosado y verde oliva se llevan bien; el blanco equilibra'));
+  a.ok(L.combina(o('rojo', 'azul', 'blanco')).nota > L.combina(o('morado', 'rojo', 'blanco')).nota); // mezclilla = neutro
+  a.ok(L.juntar(o('blanco', 'negro', 'blanco')).nota > L.juntar(o('negro', 'azul marino', 'negro')).nota); a.match(L.combina(o('blanco', 'negro', 'blanco')).porque, /zapatos repiten el color de la camisa/);
+  const uso = L.combina(o('blanco', 'negro', 'negro', { s: { ocasiones: ['formal'] }, z: { ocasiones: ['deporte'] } })); a.equal(uso.ok, false); a.match(uso.porque, /misma ocasión/);
+  a.equal(L.combina(o('blanco', 'negro', 'negro', { s: { ocasiones: ['trabajo'] }, z: { ocasiones: ['casual'] } })).ok, true);
+  a.equal(L.combina(o('blanco', 'negro', 'negro', { i: { nombre: 'Jogger gris' }, z: { nombre: 'Tacones negros' } })).ok, false);
+  a.equal(L.combina([...o('blanco', 'negro', 'negro', { s: { ocasiones: ['formal'] } }), P('g', 'gorra')]).ok, false);
+  a.match(L.combina(o('', 'negro', 'negro')).porque, /Póngale color a: camisa/); a.match(L.combina(o('blanco', 'negro', 'negro', { s: { ocasiones: ['trabajo'] }, i: { ocasiones: ['trabajo', 'salir'] } })).porque, /para el trabajo/);
+  for (const x of L.COLORES) for (const y of L.COLORES) for (const z of L.COLORES) { const c = L.combina(o(x, y, z)); a.ok(c.nota >= 0 && c.nota <= 1 && c.nivel && c.porque && !/undefined|null/.test(c.porque), [x, y, z, c.porque].join()); }
+  a.equal(L.combina(o('rojo', 'negro', 'verde')).ok, false); a.match(L.combina(o('negro', 'azul marino', 'negro')).porque, /falta contraste/);
+});
+test('generar: nunca choca, no repite hasta agotar, vacío si nada combina', () => {
+  const pr = L.COLORES.flatMap((c, i) => [P('s' + i, 'superior', { color: c }), P('i' + i, 'inferior', { color: c }), P('z' + i, 'calzado', { color: c }), P('g' + i, 'gorra', { color: c }), P('c' + i, 'accesorio', { color: c })]), m = M(pr);
+  for (let k = 0; k < 60; k++) { const [x] = L.sugerir({ prendas: pr, hoy: '2026-12-22', semilla: 'g' + k, n: 1, estricto: true }); a.ok(L.combina(x.map(id => m.get(id))).ok); a.ok(L.combina(x.map(id => m.get(id))).nota >= 0.68, x.join()); }
+  const chico = [P('s1', 'superior', { color: 'rojo' }), P('s2', 'superior', { color: 'blanco' }), P('i1', 'inferior', { color: 'verde' }), P('i2', 'inferior')], mc = M(chico), v = [];
+  for (let x; (x = L.sugerir({ prendas: chico, hoy: '2026-12-22', semilla: v.length, n: 1, estricto: true, evitar: v })[0]);) v.push(L.nucleo(x, mc));
+  a.deepEqual(v.sort(), ['i1+s2', 'i2+s1', 'i2+s2']);
+  const mal = [chico[0], chico[2]]; a.deepEqual(L.sugerir({ prendas: mal, hoy: '2026-12-22', estricto: true }), []); a.equal(L.sugerir({ prendas: mal, hoy: '2026-12-22' }).length, 1);
+});

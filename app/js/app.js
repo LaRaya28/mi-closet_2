@@ -68,7 +68,7 @@ function pintarOutfits() {
   const hay = new Set(S.outfits.map(o => o.ocasion)), l = S.outfits.filter(o => !V.oca || (V.oca === 'fav' ? o.fav : o.ocasion === V.oca)).sort((a, b) => (b.orden || 0) - (a.orden || 0));
   $('outfits-chips').innerHTML = S.outfits.length ? chip('oca', '', 'Todos', !V.oca) + chip('oca', 'fav', 'Favoritos', V.oca === 'fav') + L.OCASIONES.filter(([k]) => hay.has(k)).map(([k, t]) => chip('oca', k, t, V.oca === k)).join('') : '';
   $('outfits-lista').innerHTML = l.length ? l.map(o => `<button class="tarjeta" data-a="outfit" data-id="${esc(o.id)}"><div class="flat">${flat(o.prendas, 'Sin prendas')}</div><b>${esc(o.nombre)}</b><span>${esc([o.fav && 'Favorito', L.OCASIONES.find(x => x[0] === o.ocasion)?.[1], vecesOutfit(o)].filter(Boolean).join(', '))}</span></button>`).join('')
-    : `<div class="vacio">${S.outfits.length ? 'Ninguno con ese filtro.' : `<strong>Todavía no hay outfits</strong>${S.prendas.length ? 'Toque piezas y véalas juntas.' : 'Primero agregue unas prendas.'}<button class="btn" data-a="${S.prendas.length ? 'armar' : 'agregar'}">${S.prendas.length ? 'Armar outfit' : 'Agregar prendas'}</button>`}</div>`;
+    : `<div class="vacio">${S.outfits.length ? 'Ninguno con ese filtro.' : `<strong>Todavía no hay outfits</strong>${S.prendas.length ? 'Genere uno que combine o ármelo pieza por pieza.' : 'Primero agregue unas prendas.'}<button class="btn" data-a="${S.prendas.length ? 'generar' : 'agregar'}">${S.prendas.length ? 'Generar outfit' : 'Agregar prendas'}</button>`}</div>`;
 }
 const vecesOutfit = o => { const k = L.clave(o.prendas), n = S.dias.filter(d => d.usado && L.clave(d.prendas) === k).length; return n ? 'puesto ' + veces(n) : ''; };
 function pintarMes() {
@@ -81,8 +81,9 @@ function pintarMes() {
 }
 let uso = null;
 function pintarDatos() {
-  const h = hoy(), P = S.prendas, n = p => U.get(p.id)?.n || 0;
-  if (!P.length) { $('datos').innerHTML = `<div class="vacio">Aquí salen sus más usadas, las olvidadas y el costo por uso, cuando tenga prendas.</div>${respaldoHtml()}`; return; }
+  const h = hoy(), P = S.prendas, n = p => U.get(p.id)?.n || 0, r = respaldoHtml();
+  if ($('respaldo').html0 !== r) $('respaldo').innerHTML = $('respaldo').html0 = r; // no se repinta sin cambio: el selector de archivo abierto se perdería
+  if (!P.length) { $('datos').innerHTML = `<div class="vacio">Aquí salen sus más usadas, las olvidadas y el costo por uso, cuando tenga prendas.</div>`; return; }
   const valor = P.reduce((s, p) => s + (p.precio || 0), 0), top = [...P].filter(n).sort((a, b) => n(b) - n(a)).slice(0, 6), mx = n(top[0] || {}) || 1;
   const olv = L.olvidadas(P, U, h).slice(0, 6), costo = P.filter(p => p.precio && n(p)).map(p => [p, p.precio / n(p)]).sort((a, b) => a[1] - b[1]).slice(0, 6);
   const sinUso = P.filter(p => p.precio && !n(p)).sort((a, b) => b.precio - a.precio).slice(0, 4);
@@ -91,11 +92,11 @@ function pintarDatos() {
   <div class="dos"><div class="bloque"><div class="cab"><h2>Más usadas</h2></div>${top.length ? top.map(p => linea(p, 'último uso: ' + esc(corto(U.get(p.id).ultimo)), veces(n(p)))).join('') : '<p class="nota">Toque “Me lo puse” en un outfit y aquí empieza la cuenta.</p>'}</div>
   <div class="bloque"><div class="cab"><h2>Olvidadas</h2></div>${olv.length ? olv.map(x => linea(x.p, U.has(x.p.id) ? 'usada ' + veces(n(x.p)) : 'nunca puesta', x.dias + ' días')).join('') : '<p class="nota">Ninguna lleva 60 días sin uso.</p>'}</div>
   <div class="bloque"><div class="cab"><h2>Costo por uso</h2></div>${costo.length || sinUso.length ? costo.map(([p, c]) => linea(p, L.colones(p.precio) + ', ' + veces(n(p)), L.colones(c))).join('') + sinUso.map(p => linea(p, 'sin estrenar', L.colones(p.precio))).join('') : '<p class="nota">Póngale precio a una prenda para ver cuánto le sale cada puesta.</p>'}</div>
-  <div class="bloque"><div class="cab"><h2>Qué hay en el clóset</h2></div>${cats.map(([t, k]) => `<div class="barra"><span>${t}</span><span><div style="width:${100 * k / mc}%"></div></span><span>${k}</span></div>`).join('')}</div></div>${respaldoHtml()}`;
+  <div class="bloque"><div class="cab"><h2>Qué hay en el clóset</h2></div>${cats.map(([t, k]) => `<div class="barra"><span>${t}</span><span><div style="width:${100 * k / mc}%"></div></span><span>${k}</span></div>`).join('')}</div></div>`;
 }
-const respaldoHtml = () => `<div class="bloque"><div class="cab"><h2>Respaldo y ajustes</h2></div><p class="nota">${D.local ? 'Todo queda solo en este teléfono. Si borra la app, se va: baje un respaldo seguido.' : 'Todo queda en su cuenta de Claude, privado.'} El respaldo es un archivo con prendas, fotos, outfits y calendario.${uso ? ` Fotos: ${(uso.bytes / 1e6).toFixed(1).replace('.', ',')} MB de ${Math.round(uso.maxBytes / 1e6)}.` : ''}</p>
+const respaldoHtml = () => `<div class="cab"><h2>Respaldo y ajustes</h2></div><p class="nota">${D.local ? 'Todo queda solo en este teléfono. Si borra la app, se va: baje un respaldo seguido.' : 'Todo queda en su cuenta de Claude, privado.'} El respaldo es un archivo con prendas, fotos, outfits y calendario.${uso ? ` Fotos: ${(uso.bytes / 1e6).toFixed(1).replace('.', ',')} MB de ${Math.round(uso.maxBytes / 1e6)}.` : ''}</p>
   ${D.puede.etiquetar ? `<label class="marca"><input type="checkbox" id="aj-claude" ${S.ajustes.etiquetar === false ? '' : 'checked'}><span>Etiquetar prendas nuevas con Claude</span></label>` : ''}
-  <div class="fila" style="margin-top:10px">${D.puede.bajar && S.prendas.length ? '<button class="btn" data-a="respaldar">Bajar respaldo</button>' : ''}<label class="btn suave archivo">Restaurar respaldo<input type="file" id="restaurar" accept=".json,application/json"></label></div><p class="nota" id="resp-estado" role="status"></p></div>`;
+  <div class="fila" style="margin-top:10px">${D.puede.bajar && S.prendas.length ? '<button class="btn" data-a="respaldar">Bajar respaldo</button>' : ''}<label class="btn suave archivo">Restaurar respaldo<input type="file" id="restaurar" accept=".json,application/json"></label></div>`;
 
 const PINTA = { hoy: pintarHoy, closet: pintarCloset, outfits: pintarOutfits, calendario: pintarMes, datos: pintarDatos };
 let marco = 0;
@@ -107,7 +108,7 @@ function ir() {
   const v = location.hash.slice(1); V.vista = PINTA[v] ? v : 'hoy';
   for (const k in PINTA) $('v-' + k).hidden = k !== V.vista;
   for (const a of document.querySelectorAll('#nav a')) a.hash === '#' + V.vista ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  scrollTo(0, 0); pintar();
+  $('resp-estado').textContent = ''; scrollTo(0, 0); pintar();
   if (V.vista === 'datos') D.espacio().then(u => { uso = u; if (V.vista === 'datos') pintar(); });
 }
 
@@ -240,6 +241,27 @@ function pintarMesa() {
   $('ar-prendas').scrollTop = y;
 }
 
+// ---------- generar: un outfit que combina, con el porqué
+let G = null;
+const TONO = { negro: '#17151a', blanco: '#fff', gris: '#8d8d92', beige: '#dccbab', café: '#6b4629', 'azul marino': '#1c2a52', azul: '#2f62b8', celeste: '#9cc8ec', verde: '#2f8a4e', 'verde oliva': '#6a6d38', amarillo: '#f3cd35', naranja: '#ee8128', rojo: '#cc2630', vino: '#6d1730', rosado: '#f0a6bd', morado: '#76459c' };
+function generar() {
+  const base = { prendas: S.prendas, dias: S.dias, hoy: hoy(), clima: G.clima, ocasion: G.ocasion, semilla: 'g' + ++V.giro, n: 1, estricto: true };
+  const antes = G.ids && L.nucleo(G.ids, porId); let ids = L.sugerir({ ...base, evitar: G.vistos })[0], aviso = '';
+  if (!ids && G.vistos.length) { G.vistos = []; ids = L.sugerir(base)[0]; if (ids) aviso = L.nucleo(ids, porId) === antes ? 'Es la única que combina con lo limpio.' : 'Ya vio todas las que combinan. Van otra vez.'; }
+  G.ids = ids || null; if (ids) G.vistos.push(L.nucleo(ids, porId));
+  pintarGen(); if (aviso) decir(aviso);
+}
+function pintarGen() {
+  const x = $('hoja-in').querySelector('.chips')?.scrollLeft || 0, ps = vivas(G.ids), falta = L.faltante(S.prendas), filtro = G.clima || G.ocasion;
+  const chips = `<div class="chips scroll">${L.OCASIONES.map(([k, t]) => chip('genOcasion', k, t, G.ocasion === k)).join('')}<span class="sep"></span>${L.CLIMAS.map(([k, t]) => chip('genClima', k, t, G.clima === k)).join('')}</div>`;
+  if (!ps.length) return hoja(`<h2>Generar outfit</h2>${falta ? '' : chips}<div class="vacio"><strong>${falta ? `Falta ${falta}` : 'Nada limpio combina bien'}</strong>${falta ? 'Solo cuenta la ropa limpia.' : filtro ? 'Quite un filtro o lave algo.' : 'Un pantalón negro, beige o de mezclilla combina con casi todo.'}<button class="btn" data-a="${falta ? 'agregar' : 'armar'}">${falta ? 'Agregar prendas' : 'Armar a mano'}</button></div>`);
+  const c = L.combina(ps), ya = S.outfits.some(o => L.clave(o.prendas) === L.clave(G.ids)), v = esc(G.ids.join(' '));
+  hoja(`<h2>Outfit generado</h2>${chips}<div class="flat gen">${flat(G.ids)}</div>
+  <div class="veredicto"><b>${esc(c.nivel)}</b><p class="nota">${esc(c.porque)}</p><div class="tonos">${ps.filter(p => p.color).map(p => `<span><i style="background:${TONO[p.color]}"></i>${esc(L.UNO[p.cat])}</span>`).join('')}</div></div>
+  <div class="fila mandos"><button class="btn" data-a="otroGen" aria-label="Generar otro">${ic('i-azar')}Otro</button><button class="btn suave" data-a="puesto" data-ids="${v}">Me lo puse</button><button class="ico" data-a="retocar" data-ids="${v}" aria-label="Cambiar piezas">${ic('i-editar')}</button><button class="ico" data-a="guardarGen" aria-label="${ya ? 'Ya está guardado' : 'Guardar outfit'}" ${ya ? 'disabled' : ''}>${ic('i-corazon', ya ? 'lleno' : '')}</button></div>`);
+  $('hoja-in').querySelector('.chips').scrollLeft = x;
+}
+
 // ---------- hojas
 function hojaPrenda(id) {
   const p = porId.get(id); if (!p) return cerrarHoja();
@@ -273,7 +295,7 @@ async function marcarPuesto(id, ids) {
 // ---------- acciones
 const X = {
   cerrar: (d, b) => b.closest('dialog').close(),
-  agregar: () => { $('con-claude').checked = S.ajustes.etiquetar !== false; $('ag-claude').hidden = !D.puede.etiquetar; if (!$('agregar').open) $('agregar').showModal(); botonGuardar(); },
+  agregar: () => { cerrarHoja(); $('con-claude').checked = S.ajustes.etiquetar !== false; $('ag-claude').hidden = !D.puede.etiquetar; if (!$('agregar').open) $('agregar').showModal(); botonGuardar(); },
   clima: d => { V.clima = V.clima === d.v ? '' : d.v; mecer(); }, ocasion: d => { V.ocasion = V.ocasion === d.v ? '' : d.v; mecer(); }, otras: () => { V.giro++; mecer(); },
   cat: d => { V.cat = d.v; pintarCloset(); }, oca: d => { V.oca = d.v; pintarOutfits(); }, mes: d => { V.mes = L.sumarMes(V.mes, +d.n); pintarMes(); },
   puesto: d => marcarPuesto(hoy(), d.ids.split(' ')), confirmar: d => marcarPuesto(d.id, dia(d.id).prendas), noPuesto: () => D.cambiar('dias', hoy(), { usado: false }),
@@ -295,6 +317,9 @@ const X = {
     $('armar').close(); location.hash = 'outfits'; const man = L.sumarDias(hoy(), 1);
     decir('Outfit guardado', dia(man) ? '' : 'Ponerlo mañana', async () => { await ponerDia(man, ids, false); decir('Planeado para ' + corto(man)); });
   },
+  generar: () => { G = { ids: null, vistos: [], clima: '', ocasion: '' }; generar(); }, otroGen: generar,
+  genOcasion: d => { G.ocasion = G.ocasion === d.v ? '' : d.v; G.vistos = []; generar(); }, genClima: d => { G.clima = G.clima === d.v ? '' : d.v; G.vistos = []; generar(); },
+  guardarGen: async () => { const ids = [...G.ids]; await D.poner('outfits', D.nuevoId(), { nombre: L.nombreOutfit(vivas(ids)), prendas: ids, ocasion: G.ocasion, fav: false, orden: Date.now() }); pintarGen(); decir('Outfit guardado'); },
   guardarIdea: async d => { const ids = d.ids.split(' '); await D.poner('outfits', D.nuevoId(), { nombre: L.nombreOutfit(vivas(ids)), prendas: ids, ocasion: V.ocasion, fav: false, orden: Date.now() }); decir('Outfit guardado'); },
   fav: async d => { await D.cambiar('outfits', d.id, { fav: !S.outfits.find(o => o.id === d.id).fav }); cerrarHoja(); },
   borrarOutfit: async (d, b) => { if (!seguro(b, 'Toque otra vez para borrar')) return; await D.quitar('outfits', d.id); cerrarHoja(); decir('Outfit borrado'); },
