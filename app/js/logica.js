@@ -50,6 +50,15 @@ export function cielo(cod, dia = true) {
   return ['', 'i-nube'];
 }
 
+/** Dato de clima.js -> {clima: 'lluvia'|'calor'|'fresco'|'', porque}. `h`: hora local. */
+export function climaDe(x, h) {
+  if (!x) return { clima: '', porque: '' };
+  if (x.cod >= 51 && x.cod <= 67 || x.cod >= 80 && x.cod <= 82 || x.cod >= 95) return { clima: 'lluvia', porque: 'Está lloviendo' };
+  if (x.agua >= 60 && h < 18) return { clima: 'lluvia', porque: `Puede llover: ${x.agua} %` };
+  const ya = x.siente ?? x.temp, t = h < 15 && x.max != null ? (ya + x.max) / 2 : ya; // temprano cuenta también lo que va a calentar
+  return t >= 26 ? { clima: 'calor', porque: 'Hace calor' } : t < 20 ? { clima: 'fresco', porque: 'Hace fresco' } : { clima: '', porque: '' };
+}
+
 // ---------- usos
 /** Map id -> {n, ultimo}. Solo cuentan los días marcados "me lo puse". */
 export function usos(dias) {
@@ -152,12 +161,14 @@ function pegan(a, b) {
   if (a.cat === 'gorra' && seria(y) || b.cat === 'gorra' && seria(x)) return false;
   return !x.length || !y.length || x.some(o => y.some(q => !NO_JUNTAS.has(par(o, q))));
 }
-/** {ok, nota 0-1, choque: [a, b, 'color'|'uso']}. Sin color no se castiga ni se premia. */
+const dibujo = p => p.estampado === true && p.cat !== 'accesorio';
+/** {ok, nota 0-1, choque: [a, b, 'color'|'uso'|'estampado']}. Sin color no se castiga ni se premia. */
 export function juntar(ps) {
   let suma = 0, peso = 0;
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
     const a = ps[i], b = ps[j], k = par(a.color || '', b.color || ''), na = neutro(a), nb = neutro(b);
     if (!pegan(a, b)) return { ok: false, nota: 0, choque: [a, b, 'uso'] };
+    if (dibujo(a) && dibujo(b)) return { ok: false, nota: 0, choque: [a, b, 'estampado'] };
     if (!na && !nb && CHOCAN.has(k)) return { ok: false, nota: 0, choque: [a, b, 'color'] };
     const v = !a.color || !b.color ? 0.6 : a.color === b.color ? (na && nb ? 0.8 : 0.7) : na && nb ? (FLOJOS.has(k) ? 0.5 : 0.9) : na || nb ? 1 : VAN.has(k) ? 0.95 : 0.5;
     const w = a.cat === 'accesorio' || b.cat === 'accesorio' ? 0.5 : PESO[par(a.cat, b.cat)] || 1;
@@ -178,7 +189,7 @@ const mayus = t => t && t[0].toUpperCase() + t.slice(1);
 /** Lo mismo que `juntar`, en palabras: {ok, nota, nivel, porque} */
 export function combina(ps) {
   ps = ordenar(ps); const r = juntar(ps), sin = ps.filter(p => !p.color && ['superior', 'inferior', 'entero', 'calzado'].includes(p.cat));
-  if (!r.ok) return { ...r, nivel: 'No combina', porque: !r.choque ? 'Demasiados colores fuertes juntos.' : r.choque[2] === 'uso' ? `${llamar(r.choque[0])} y ${llamar(r.choque[1])} no son para la misma ocasión.` : `${mayus(r.choque[0].color)} y ${r.choque[1].color} chocan.` };
+  if (!r.ok) return { ...r, nivel: 'No combina', porque: !r.choque ? 'Demasiados colores fuertes juntos.' : r.choque[2] === 'uso' ? `${llamar(r.choque[0])} y ${llamar(r.choque[1])} no son para la misma ocasión.` : r.choque[2] === 'estampado' ? `${llamar(r.choque[0])} y ${llamar(r.choque[1])} tienen estampado. Mejor solo uno.` : `${mayus(r.choque[0].color)} y ${r.choque[1].color} chocan.` };
   if (sin.length) return { ...r, nivel: 'Falta saber un color', porque: `Póngale color a: ${enlista(sin.map(p => llamar(p).toLowerCase()))}.` };
   const unicos = f => [...new Set(ps.filter(p => p.color && f(p)).map(p => p.color))], v = unicos(p => !neutro(p)), n = unicos(neutro).filter(c => !v.includes(c)), el = enlista(n.map(c => 'el ' + c)), s = n.length > 1;
   const flojo = !v.length && n.length === 2 && FLOJOS.has(par(...n));
@@ -196,15 +207,16 @@ export function combina(ps) {
  * Hasta `n` outfits. Nunca usa ropa sucia ni repite un núcleo usado o planeado
  * entre hoy-14 y hoy+7. `fijas`: ids que deben quedar (botón Completar).
  * `estricto`: solo lo que combina. `evitar`: núcleos ya vistos.
+ * `suave`: el clima se prefiere, no se exige (cuando lo puso la app y no la persona).
  */
-export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', semilla = '', n = 3, fijas = [], estricto = false, evitar = [] }) {
+export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', semilla = '', n = 3, fijas = [], estricto = false, evitar = [], suave = false }) {
   const porId = new Map(prendas.map(p => [p.id, p])), r = azar(hoy + semilla), u = usos(dias);
   const vale = (lista, v) => !v || !lista?.length || lista.includes(v);
   const fijo = fijas.map(id => porId.get(id)).filter(Boolean), hay = c => fijo.filter(p => p.cat === c);
-  const libres = prendas.filter(p => !p.sucia && !fijas.includes(p.id) && vale(p.ocasiones, ocasion) && vale(p.climas, clima));
+  const libres = prendas.filter(p => !p.sucia && !fijas.includes(p.id) && vale(p.ocasiones, ocasion) && (suave || vale(p.climas, clima)));
   const nota = new Map(prendas.map(p => {
     const ult = u.get(p.id)?.ultimo, d = ult ? Math.max(0, diasEntre(ult, hoy)) : 45;
-    return [p.id, Math.min(d, 45) / 45 + (ocasion && p.ocasiones?.includes(ocasion) ? 0.4 : 0) + (clima && p.climas?.includes(clima) ? 0.3 : 0) + r() * 0.9];
+    return [p.id, Math.min(d, 45) / 45 + (ocasion && p.ocasiones?.includes(ocasion) ? 0.4 : 0) + (clima && p.climas?.includes(clima) ? 0.3 : 0) - (vale(p.climas, clima) ? 0 : 5) + r() * 0.9];
   }));
   const top = (c, k) => hay(c).length ? [null] : libres.filter(p => p.cat === c).sort((a, b) => nota.get(b.id) - nota.get(a.id)).slice(0, k);
   const o1 = l => l.length ? l : [null];
@@ -215,17 +227,18 @@ export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', sem
   const zap = o1(top('calzado', 8)), abr = clima && clima !== 'calor' ? o1(top('abrigo', 5)) : [null];
   const gor = top('gorra', 4), acc = top('accesorio', 6);
   let cand = [];
-  for (const b of bases) for (const z of zap) for (const a of abr) {
+  for (const b of bases) for (const z of zap) for (const a of suave && !abr.includes(null) && !abr.some(a => juntar([...fijo, ...b, z, a].filter(Boolean)).ok) ? [null] : abr) {
     const ps = [...fijo, ...[...b, z, a].filter(Boolean)];
     if (usados.has(nucleo(ps.map(p => p.id), porId))) continue;
     const j = juntar(ps); if (estricto && !j.ok) continue;
-    cand.push({ ps, nota: ps.reduce((s, p) => s + nota.get(p.id), 0) / ps.length + (j.ok ? j.nota * (estricto ? 4 : 2.5) : -3) });
+    cand.push({ ps, doble: j.choque?.[2] === 'estampado', nota: ps.reduce((s, p) => s + nota.get(p.id), 0) / ps.length + (j.ok ? j.nota * (estricto ? 4 : 2.5) : -3) });
   }
+  if (cand.some(c => !c.doble)) cand = cand.filter(c => !c.doble); // dos estampados, solo si no hay de otra
   const salida = [], gasto = new Map();
   while (salida.length < n && cand.length) {
     let mejor = null, mx = -Infinity;
     for (const c of cand) {
-      const v = c.nota - c.ps.reduce((s, p) => s + (fijas.includes(p.id) ? 0 : (gasto.get(p.id) || 0) * (p.cat === 'calzado' ? 0.35 : 0.9)), 0);
+      const v = c.nota - c.ps.reduce((s, p) => s + (fijas.includes(p.id) ? 0 : (gasto.get(p.id) || 0) * (['calzado', 'abrigo'].includes(p.cat) ? 0.35 : 0.9)), 0);
       if (v > mx) mx = v, mejor = c;
     }
     const ps = [...mejor.ps];
@@ -312,6 +325,42 @@ export function nombreColor(r, g, b) {
   if (l < 0.42) return 'verde oliva';
   return s < 0.35 ? 'beige' : 'amarillo';
 }
+// Estampado: cuánto cambia la tela, por tamaño de detalle, en cuadritos de 20 px. Las arrugas cambian suave y solo en luz;
+// el estampado cambia también en color y en casi toda la prenda (percentil 30: un logo solo no alcanza).
+// Pesos: regresión logística con fotos reales recortadas por la app. Ver test/estampado.md
+const RADIOS = [1, 3, 8, 20], CUADRO = 20;
+export const TELA = 256;
+const PESOS = [1.214, 1.838, 0.268, 0.097, 0.539, 1.166, -0.002, 0.384, -8.213];
+function promedio(a, w, h, r) { // suma en ventana de 2r+1, por filas y luego por columnas
+  const t = new Float32Array(a.length), s = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) { let v = 0; for (let x = -r; x < w; x++) { if (x + r < w) v += a[y * w + x + r]; if (x > r) v -= a[y * w + x - r - 1]; if (x >= 0) t[y * w + x] = v; } }
+  for (let x = 0; x < w; x++) { let v = 0; for (let y = -r; y < h; y++) { if (y + r < h) v += t[(y + r) * w + x]; if (y > r) v -= t[(y - r - 1) * w + x]; if (y >= 0) s[y * w + x] = v; } }
+  return s;
+}
+/** 8 rasgos (luz y color, de fino a grueso), o null si la foto trae fondo o no alcanza la tela. Lado mayor: TELA px. */
+export function rasgosTela(rgba, w, h) {
+  const n = w * h, lleno = new Float32Array(n); let vacio = 0;
+  for (let i = 0; i < n; i++) if (rgba[i * 4 + 3] > 250) lleno[i] = 1; else vacio++;
+  if (vacio < n * 0.03) return null;
+  const m = promedio(lleno, w, h, 5).map(v => v > 120.5 ? 1 : 0), pesos = RADIOS.map(r => promedio(m, w, h, r)), E = Array.from({ length: 8 }, () => new Float32Array(n));
+  for (let k = 0; k < 3; k++) {
+    let antes = new Float32Array(n);
+    for (let i = 0; i < n; i++) if (m[i]) { const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], y = 0.3 * r + 0.59 * g + 0.11 * b; antes[i] = k === 0 ? y : k === 1 ? r - y : b - y; }
+    const c = antes;
+    RADIOS.forEach((r, j) => { const s = promedio(c, w, h, r), e = E[j + (k ? 4 : 0)]; for (let i = 0; i < n; i++) if (m[i]) { s[i] /= pesos[j][i]; e[i] += (antes[i] - s[i]) ** 2; } else s[i] = 0; antes = s; });
+  }
+  const q = E.map(() => []);
+  for (let y = 0; y < h; y += CUADRO) for (let x = 0; x < w; x += CUADRO) {
+    let k = 0; const s = new Float64Array(8);
+    for (let Y = y; Y < Math.min(h, y + CUADRO); Y++) for (let X = x; X < Math.min(w, x + CUADRO); X++) { const i = Y * w + X; if (m[i]) { k++; for (let j = 0; j < 8; j++) s[j] += E[j][i]; } }
+    if (k >= CUADRO * CUADRO / 2) q.forEach((l, j) => l.push(Math.sqrt(s[j] / k)));
+  }
+  return q[0].length < 8 ? null : q.map(l => Math.log(l.sort((a, b) => a - b)[Math.floor(l.length * 0.3)] + 0.5));
+}
+/** true, false, o null si no se puede saber */
+export function verEstampado(rgba, w, h) {
+  const r = rasgosTela(rgba, w, h); return r && r.reduce((s, v, i) => s + v * PESOS[i], PESOS[8]) > 0;
+}
 export function colorDominante(rgba) {
   const c = {};
   for (let i = 0; i < rgba.length; i += 16) if (rgba[i + 3] > 200) { const k = nombreColor(rgba[i], rgba[i + 1], rgba[i + 2]); c[k] = (c[k] || 0) + 1; }
@@ -327,7 +376,7 @@ export function etiquetas(x) {
   return {
     nombre: texto(x.nombre, 60), marca: /^(desconocid|sin marca|ningun|unknown|n\/a|null)/i.test(marca) ? '' : marca,
     cat: claves(CATS).has(x.cat) ? x.cat : '', color: COLORES.includes(x.color) ? x.color : '',
-    ocasiones: lista(x.ocasiones, claves(OCASIONES)), climas: lista(x.climas, claves(CLIMAS)),
+    ocasiones: lista(x.ocasiones, claves(OCASIONES)), climas: lista(x.climas, claves(CLIMAS)), ...(typeof x.estampado === 'boolean' && { estampado: x.estampado }),
   };
 }
 export const precio = v => { const n = Number(String(v ?? '').replace(/[^\d]/g, '')); return n > 0 && n < 1e9 ? n : 0; };
