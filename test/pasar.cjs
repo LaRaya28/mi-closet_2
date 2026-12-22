@@ -36,7 +36,7 @@ const srv = http.createServer((q, r) => { const f = path.join(WEB, q.url.split('
   await baja(tel, 'p3'); await sube(tab, 'p3', 'Volvieron 2 prendas, 1 outfit'); assert.equal((await base(tab))['prendas/camisa'].nombre, 'Camisa buena');
 
   // borrar un día y una prenda de un outfit
-  await tab.goto(url + '#calendario'); await tab.evaluate(() => document.querySelector('[data-id="2026-12-10"], [data-d="2026-12-10"]').click()); await tab.locator('[data-a=quitarDia]').click(); await tab.getByText('Quitado').waitFor(); await borra(tab, 'jeans');
+  await tab.goto(url + '#calendario'); await tab.locator('#v-calendario [data-id="2026-12-10"], #v-calendario [data-d="2026-12-10"]').first().click(); await tab.locator('[data-a=quitarDia]').click(); await tab.getByText('Quitado').waitFor(); await borra(tab, 'jeans');
   await baja(tab, 'p4'); await sube(tel, 'p4', 'Pasaron 1 cambio, 2 borrados'); const f = await base(tel); assert.ok(!f['dias/2026-12-10'] && !f['prendas/jeans']); assert.deepEqual(f['outfits/o1'].prendas, ['camisa']);
   console.log('errores:', errs.length ? errs : 'ninguno'); assert.equal(errs.length, 0); console.log('PASAR PASA'); await b.close(); srv.close(); process.exit(0);
 })().catch(e => { console.error(String(e.stack).slice(0, 1500)); process.exit(1); });
