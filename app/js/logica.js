@@ -381,3 +381,41 @@ export function etiquetas(x) {
 }
 export const precio = v => { const n = Number(String(v ?? '').replace(/[^\d]/g, '')); return n > 0 && n < 1e9 ? n : 0; };
 export const colones = n => '₡' + Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ' ');
+
+// ---------- pasar cambios entre aparatos: cada dato lleva `m`, la hora (ms) en que se tocó cada campo; `_` es cuándo nació.
+// Lo guardado antes de que existiera `m` cuenta como hora 0: nunca le gana a nada.
+const GRUPOS = ['prendas', 'outfits', 'dias'], PROPIO = new Set(['id', 'img', 'm']), igual = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const horaDe = (x, k) => x.m?.[k] ?? x.m?._ ?? 0;
+export const horas = m => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {}).filter(([k, t]) => /^\w{1,20}$/.test(k) && Number.isFinite(t) && t > 0));
+export function sellar(antes, cambio, ahora) {
+  if (!antes) return { _: ahora };
+  const m = { ...antes.m };
+  for (const k in cambio) if (!PROPIO.has(k) && !igual(antes[k], cambio[k])) m[k] = Math.max(ahora, horaDe(antes, k) + 1);
+  return m;
+}
+/** Lo que hay que cambiarle a `mio` para ponerlo al día con `suyo`, o null. */
+export function fundir(mio, suyo) {
+  const r = {}, m = { ...mio.m }; let algo = false;
+  for (const k in suyo) {
+    if (PROPIO.has(k)) continue;
+    const a = horaDe(mio, k), b = horaDe(suyo, k), t = Math.max(a, b);
+    if (b > a || (mio[k] === undefined && suyo[k] !== undefined)) { algo = true; if (!igual(mio[k], suyo[k])) r[k] = suyo[k]; }
+    if (t) m[k] = t;
+  }
+  if ((suyo.m?._ ?? 0) > (mio.m?._ ?? 0)) { m._ = suyo.m._; algo = true; }
+  return algo ? { ...r, m } : null;
+}
+/** Borrar gana sobre editar; solo se salva lo que nació (o se trajo de vuelta) después del borrado. */
+export const estaBorrado = (x, t) => t !== undefined && (x.m?._ ?? 0) <= t;
+export function juntarBorrados(a, b) {
+  return Object.fromEntries(GRUPOS.map(g => {
+    const r = {};
+    for (const l of [a?.[g], b?.[g]]) for (const [id, t] of Object.entries(l && typeof l === 'object' ? l : {})) if (/^[\w-]{1,60}$/.test(id) && Number.isFinite(t) && t > 0) r[id] = Math.max(r[id] || 0, t);
+    return [g, r];
+  }));
+}
+export function resumenRestaurar({ prendas, outfits, dias, cambios, borrados }) {
+  const l = [[prendas, 'prenda', 'prendas'], [outfits, 'outfit', 'outfits'], [dias, 'día', 'días'], [cambios, 'cambio', 'cambios'], [borrados, 'borrado', 'borrados']].filter(x => x[0]);
+  if (!l.length) return 'Ya estaba al día';
+  return (prendas ? (prendas === 1 ? 'Volvió ' : 'Volvieron ') : l.length === 1 && l[0][0] === 1 ? 'Pasó ' : 'Pasaron ') + l.map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`).join(', ');
+}

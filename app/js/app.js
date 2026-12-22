@@ -130,7 +130,7 @@ function pintarDatos() {
   <div class="bloque"><div class="cab"><h2>Costo por uso</h2></div>${costo.length || sinUso.length ? costo.map(([p, c]) => linea(p, L.colones(p.precio) + ', ' + veces(n(p)), L.colones(c))).join('') + sinUso.map(p => linea(p, 'sin estrenar', L.colones(p.precio))).join('') : '<p class="nota">Póngale precio a una prenda para ver cuánto le sale cada puesta.</p>'}</div>
   <div class="bloque"><div class="cab"><h2>Qué hay en el clóset</h2></div>${cats.map(([t, k]) => `<div class="barra"><span>${t}</span><span><div style="width:${100 * k / mc}%"></div></span><span>${k}</span></div>`).join('')}</div></div>`;
 }
-const respaldoHtml = () => `<div class="cab"><h2>Respaldo y ajustes</h2></div><p class="nota">${D.local ? 'Todo queda solo en este teléfono. Si borra la app, se va: baje un respaldo seguido.' : 'Todo queda en su cuenta de Claude, privado.'} El respaldo es un archivo con prendas, fotos, outfits y calendario.${uso ? ` Fotos: ${(uso.bytes / 1e6).toFixed(1).replace('.', ',')} MB de ${Math.round(uso.maxBytes / 1e6)}.` : ''}</p>
+const respaldoHtml = () => `<div class="cab"><h2>Respaldo y ajustes</h2></div><p class="nota">${D.local ? 'Todo queda solo en este teléfono. Si borra la app, se va: baje un respaldo seguido.' : 'Todo queda en su cuenta de Claude, privado.'} El respaldo es un archivo con prendas, fotos, outfits y calendario. Si lo restaura en otro aparato, pasan también sus cambios y lo que borró.${uso ? ` Fotos: ${(uso.bytes / 1e6).toFixed(1).replace('.', ',')} MB de ${Math.round(uso.maxBytes / 1e6)}.` : ''}</p>
   ${D.puede.etiquetar ? `<label class="marca"><input type="checkbox" id="aj-claude" ${S.ajustes.etiquetar === false ? '' : 'checked'}><span>Etiquetar prendas nuevas con Claude</span></label>` : ''}`;
 
 const PINTA = { hoy: pintarHoy, closet: pintarCloset, outfits: pintarOutfits, calendario: pintarMes, datos: pintarDatos };
@@ -382,6 +382,15 @@ const X = {
   verOriginal: d => { const x = Q.find(y => y.id === d.id); if (!x) return; x.usarOriginal = !x.usarOriginal; x.img = undefined; verImg(x); pintarItem(x); },
   respaldar: async () => { const e = $('resp-estado'); try { const m = await D.respaldar((i, n) => { e.textContent = `Juntando fotos: ${i + 1} de ${n}`; }, hoy()); $('resp-estado').textContent = m ? `Respaldo listo. ${m} foto(s) no se pudieron leer.` : 'Respaldo listo.'; } catch (x) { console.error(x); $('resp-estado').textContent = 'No se bajó el respaldo.'; } },
 };
+async function restaurar(f, traer) {
+  const e = $('resp-estado');
+  try {
+    const n = await D.restaurar(f, (i, m) => { ($('resp-estado') || e).textContent = `Restaurando ${i + 1} de ${m}`; }, traer), { prendas: k, outfits, dias } = n.noVolvieron, t = L.resumenRestaurar(n);
+    if (!k && !outfits && !dias) return decir(t);
+    const falta = k ? `${k} prenda${k > 1 ? 's' : ''} que borró aquí no ${k > 1 ? 'volvieron' : 'volvió'}` : 'Lo que borró aquí no volvió';
+    decir(t === 'Ya estaba al día' ? falta : `${t}. ${falta}`, 'Traer', () => restaurar(f, true));
+  } finally { if ($('resp-estado')) $('resp-estado').textContent = ''; }
+}
 function mecer() { const c = $('hoy-outfits'); pintarHoy(); c.classList.remove('nuevo'); void c.offsetWidth; c.classList.add('nuevo'); c.scrollTo({ left: 0 }); }
 document.addEventListener('click', e => {
   const z = e.target.closest('#ar-lienzo [data-pieza]'); if (z) { A.ids = A.ids.filter(x => x !== z.dataset.pieza); return pintarMesa(); }
@@ -393,7 +402,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fotos') { const f = [...t.files]; t.value = ''; meter(f); }
   if (t.id === 'aj-claude' || t.id === 'con-claude') correr(() => D.ajustar({ etiquetar: t.checked }));
-  if (t.id === 'restaurar' && t.files[0]) { const f = t.files[0], e2 = $('resp-estado'); t.value = ''; correr(async () => { try { const n = await D.restaurar(f, (i, m) => { ($('resp-estado') || e2).textContent = `Restaurando ${i + 1} de ${m}`; }); decir(n === 1 ? 'Volvió 1 prenda' : `Volvieron ${n} prendas`); } finally { if ($('resp-estado')) $('resp-estado').textContent = ''; } }); }
+  if (t.id === 'restaurar' && t.files[0]) { const f = t.files[0]; t.value = ''; correr(() => restaurar(f)); }
 });
 document.addEventListener('paste', e => { const f = [...e.clipboardData?.files || []]; if (f.length) { e.preventDefault(); X.agregar(); meter(f); } });
 document.addEventListener('dragover', e => e.preventDefault());
@@ -416,7 +425,7 @@ async function mirarGuardadas() {
     }
     for (const [id, e] of vistas) {
       const ya = S.prendas.find(x => x.id === id); // pudo borrarse o editarse mientras tanto
-      if (e != null && ya && typeof ya.estampado !== 'boolean') await D.cambiar('prendas', id, { estampado: e }).catch(x => console.warn('estampado', id, x));
+      if (e != null && ya && typeof ya.estampado !== 'boolean') await D.completar('prendas', id, { estampado: e }).catch(x => console.warn('estampado', id, x));
     }
   }
   mirando = false;
