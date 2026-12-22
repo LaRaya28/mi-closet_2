@@ -157,3 +157,39 @@ test('clima suave: si ningún abrigo combina, va sin abrigo', () => {
 test('clima suave: con calor no saca abrigo', () => {
   for (let k = 0; k < 20; k++) for (const o of L.sugerir({ prendas: ropa, hoy: '2026-12-22', clima: 'calor', suave: true, semilla: k })) a.ok(!o.includes('ab'));
 });
+
+// ---------- pasar cambios entre aparatos
+const cam = { id: 'a', nombre: 'Camisa', color: 'rojo', sucia: false };
+test('sellar: lo nuevo nace con hora; al editar solo se marca lo que cambió', () => {
+  a.deepEqual(L.sellar(undefined, cam, 100), { _: 100 });
+  a.deepEqual(L.sellar({ ...cam, m: { _: 100 } }, { nombre: 'Blusa', color: 'rojo' }, 200), { _: 100, nombre: 200 });
+  a.deepEqual(L.sellar({ ...cam, m: { _: 100, nombre: 500 } }, { nombre: 'Blusa' }, 200), { _: 100, nombre: 501 }); // reloj atrasado: la última edición igual gana
+});
+test('fundir: gana lo último de cada campo y no se pierde lo del otro', () => {
+  const tel = { ...cam, nombre: 'Blusa', m: { nombre: 200 } }, tab = { ...cam, sucia: true, m: { sucia: 300 } };
+  const x = L.fundir(tab, tel), y = L.fundir(tel, tab);
+  a.equal(x.nombre, 'Blusa'); a.ok(!('sucia' in x)); a.equal(y.sucia, true); a.ok(!('nombre' in y));
+  a.equal(L.fundir({ ...tab, ...x }, tel), null); // repetir el mismo archivo no hace nada
+});
+test('fundir: un respaldo viejo o sin horas no pisa nada', () => {
+  a.equal(L.fundir({ ...cam, nombre: 'Blusa', m: { nombre: 200 } }, cam), null); a.equal(L.fundir({ ...cam, nombre: 'Blusa' }, cam), null);
+  a.equal(L.fundir({ ...cam, nombre: 'Blusa', m: { nombre: 200 } }, { ...cam, m: { nombre: 150 } }), null);
+});
+test('fundir: completa un dato que faltaba y nunca toca id ni foto', () => {
+  a.equal(L.fundir(cam, { ...cam, estampado: true }).estampado, true);
+  const x = L.fundir({ ...cam, img: 'mia' }, { ...cam, id: 'b', img: 'suya', nombre: 'Z', m: { nombre: 5 } }); a.equal(x.nombre, 'Z'); a.ok(!('img' in x) && !('id' in x));
+});
+test('borrado: gana sobre ediciones, pero no sobre algo creado después', () => {
+  a.equal(L.estaBorrado(cam, undefined), false); a.equal(L.estaBorrado(cam, 100), true);
+  a.equal(L.estaBorrado({ ...cam, m: { _: 50, sucia: 900 } }, 100), true); a.equal(L.estaBorrado({ ...cam, m: { _: 101 } }, 100), false);
+});
+test('juntarBorrados: la hora más nueva; lo raro se bota', () => {
+  a.deepEqual(L.juntarBorrados({ prendas: { x: 5, y: 9 } }, { prendas: { x: 7, y: 2, '../z': 4, w: 'hoy' }, dias: { '2026-12-01': 3 }, otra: { q: 1 } }), { prendas: { x: 7, y: 9 }, outfits: {}, dias: { '2026-12-01': 3 } });
+  a.deepEqual(L.juntarBorrados(undefined, null), { prendas: {}, outfits: {}, dias: {} });
+  a.deepEqual(L.horas({ _: 5, nombre: 'x', color: -1, sucia: 8 }), { _: 5, sucia: 8 });
+});
+test('resumen de lo restaurado', () => {
+  const r = x => L.resumenRestaurar({ prendas: 0, outfits: 0, dias: 0, cambios: 0, borrados: 0, ...x });
+  a.equal(r(), 'Ya estaba al día'); a.equal(r({ prendas: 1 }), 'Volvió 1 prenda'); a.equal(r({ prendas: 5, outfits: 1, dias: 2 }), 'Volvieron 5 prendas, 1 outfit, 2 días');
+  a.equal(r({ cambios: 2, borrados: 1 }), 'Pasaron 2 cambios, 1 borrado'); a.equal(r({ cambios: 1 }), 'Pasó 1 cambio');
+});

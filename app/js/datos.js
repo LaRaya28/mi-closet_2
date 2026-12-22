@@ -1,5 +1,5 @@
 // Datos en la cuenta (db), fotos (assets), etiquetas (sample) y respaldo.
-import { etiquetas, CATS, OCASIONES, CLIMAS, COLORES, precio } from './logica.js';
+import { etiquetas, CATS, OCASIONES, CLIMAS, COLORES, precio, horas, sellar, fundir, estaBorrado, juntarBorrados } from './logica.js';
 import { miniatura } from './recorte.js';
 export const S = { prendas: [], outfits: [], dias: [], ajustes: {}, listo: false, error: '' };
 let db, assets, sample, downloads;
@@ -35,10 +35,19 @@ async function firme(f) { // un solo reintento, y solo para fallas pasajeras
 }
 const col = k => { if (!db) throw new Error('Sin conexión a sus datos.'); return db.collection(k); };
 export const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-export const poner = (k, id, d) => { const { id: _, ...x } = d; return firme(() => col(k).doc(id).set(x)); };
-export const cambiar = (k, id, d) => firme(() => col(k).doc(id).update(d));
-export const quitar = (k, id) => firme(() => col(k).doc(id).delete());
-export const ajustar = d => poner('ajustes', 'yo', { ...S.ajustes, ...d });
+const escribir = (k, id, d) => { const { id: _, ...x } = d; return firme(() => col(k).doc(id).set(x)); };
+const tengo = (k, id) => S[k].find(x => x.id === id), borradoEl = (k, id) => S.ajustes.borrados?.[k]?.[id];
+// Todo lo que toca la persona queda con hora, para que el respaldo sepa qué es lo último. Un día se anota entero, por eso nace de nuevo.
+export const poner = (k, id, d) => escribir(k, id, { ...d, m: sellar(k === 'dias' ? null : tengo(k, id), d, Math.max(Date.now(), (borradoEl(k, id) || 0) + 1)) });
+export const cambiar = (k, id, d) => completar(k, id, { ...d, m: sellar(tengo(k, id), d, Date.now()) });
+/** Cambio que hace la app sola: sin hora, para no ganarle a una edición. */
+export const completar = (k, id, d) => firme(() => col(k).doc(id).update(d));
+const sacar = (k, id) => firme(() => col(k).doc(id).delete());
+export async function quitar(k, id) {
+  await ajustar({ borrados: juntarBorrados(S.ajustes.borrados, { [k]: { [id]: Date.now() } }) }); // primero la nota: sin ella, volvería con el próximo respaldo
+  await sacar(k, id);
+}
+export const ajustar = d => escribir('ajustes', 'yo', S.ajustes = { ...S.ajustes, ...d });
 export async function subir(blob) {
   assets ??= await usar('assets');
   if (!assets) throw new Error('Aquí no se pueden subir fotos.');
@@ -78,7 +87,7 @@ estampado: true si tiene rayas, cuadros, flores, puntos u otro dibujo en casi to
 // ---------- respaldo: un JSON con todo, fotos incluidas
 const aTexto = b => new Promise((si, no) => { const f = new FileReader(); f.onload = () => si(f.result); f.onerror = () => no(f.error); f.readAsDataURL(b); });
 export async function respaldar(avance, hoy) {
-  const partes = [`{"app":"mi-closet","version":1,"outfits":${JSON.stringify(S.outfits)},"dias":${JSON.stringify(S.dias)},"prendas":[`]; let sinFoto = 0;
+  const partes = [`{"app":"mi-closet","version":2,"borrados":${JSON.stringify(juntarBorrados(S.ajustes.borrados))},"outfits":${JSON.stringify(S.outfits)},"dias":${JSON.stringify(S.dias)},"prendas":[`]; let sinFoto = 0;
   for (const [i, p] of S.prendas.entries()) {
     avance(i, S.prendas.length); let f = '';
     if (p.img) { const r = await fetch(foto(p)).catch(() => null); if (r?.ok) f = await aTexto(await r.blob()); else sinFoto++; }
@@ -90,20 +99,45 @@ export async function respaldar(avance, hoy) {
   return sinFoto;
 }
 const idOk = x => typeof x === 'string' && /^[\w-]{1,60}$/.test(x), idsOk = l => Array.isArray(l) ? l.filter(idOk).slice(0, 14) : [];
-export async function restaurar(archivo, avance) {
+const fecha = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
+const LIMPIO = { // lo que se acepta de cada cosa del archivo, o null
+  prendas: p => { const e = etiquetas(p); return idOk(p?.id) && e.cat ? { ...e, precio: precio(p.precio), sucia: !!p.sucia, creada: fecha(p.creada) ? p.creada : '', orden: Number(p.orden) || 0 } : null; },
+  outfits: o => idOk(o?.id) && idsOk(o.prendas).length ? { nombre: String(o.nombre || 'Outfit').slice(0, 60), prendas: idsOk(o.prendas), ocasion: String(o.ocasion || '').slice(0, 20), fav: !!o.fav, orden: Number(o.orden) || 0 } : null,
+  dias: d => fecha(d?.id) && idsOk(d.prendas).length ? { prendas: idsOk(d.prendas), usado: !!d.usado } : null,
+};
+async function subirTexto(t) {
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(t || '');
+  return m ? subir(new Blob([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], { type: m[1] })) : '';
+}
+/** Pone este aparato al día con el archivo: agrega, edita y borra. Con `traer`, vuelve también lo que se borró aquí. */
+export async function restaurar(archivo, avance, traer = false) {
   let r; try { r = JSON.parse(await archivo.text()); } catch { throw new Error('Ese archivo no es un respaldo.'); }
   if (r?.app !== 'mi-closet' || !Array.isArray(r.prendas)) throw new Error('Ese archivo no es un respaldo de Mi clóset.');
   for (let i = 0; !S.listo && i < 100; i++) await new Promise(r => setTimeout(r, 100)); // sin saber qué hay, se podría pisar
   if (!S.listo) throw new Error(S.error || 'El clóset no ha abierto. Pruebe otra vez.');
-  const hay = k => new Set(S[k].map(x => x.id)); let n = 0; const ya = { p: hay('prendas'), o: hay('outfits'), d: hay('dias') };
-  for (const [i, p] of r.prendas.entries()) {
-    avance(i, r.prendas.length); if (!idOk(p?.id) || ya.p.has(p.id)) continue;
-    const e = etiquetas(p); if (!e.cat) continue;
-    let img = ''; const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(p.foto || '');
-    if (m) img = await subir(new Blob([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], { type: m[1] }));
-    await poner('prendas', p.id, { ...e, precio: precio(p.precio), sucia: !!p.sucia, creada: /^\d{4}-\d\d-\d\d$/.test(p.creada) ? p.creada : '', orden: Number(p.orden) || 0, img }); n++;
+  const n = { prendas: 0, outfits: 0, dias: 0, cambios: 0, borrados: 0, noVolvieron: { prendas: 0, outfits: 0, dias: 0 } }, borrados = juntarBorrados(S.ajustes.borrados, r.borrados), hay = {};
+  if (r.borrados) await ajustar({ borrados });
+  for (const k of ['prendas', 'outfits', 'dias']) { // primero se borra: deja campo para las fotos nuevas
+    hay[k] = new Map(S[k].map(x => [x.id, x]));
+    for (const x of [...hay[k].values()]) if (estaBorrado(x, borrados[k][x.id])) { await sacar(k, x.id); hay[k].delete(x.id); if (x.img) await assets?.delete(x.img).catch(() => {}); n.borrados++; }
   }
-  for (const o of r.outfits || []) if (idOk(o?.id) && !ya.o.has(o.id) && idsOk(o.prendas).length) await poner('outfits', o.id, { nombre: String(o.nombre || 'Outfit').slice(0, 60), prendas: idsOk(o.prendas), ocasion: String(o.ocasion || '').slice(0, 20), fav: !!o.fav, orden: Number(o.orden) || 0 });
-  for (const d of r.dias || []) if (/^\d{4}-\d\d-\d\d$/.test(d?.id) && !ya.d.has(d.id) && idsOk(d.prendas).length) await poner('dias', d.id, { prendas: idsOk(d.prendas), usado: !!d.usado });
+  const viva = id => hay.prendas.has(id) || !(id in borrados.prendas);
+  for (const k of ['prendas', 'outfits', 'dias']) for (const [i, x] of (Array.isArray(r[k]) ? r[k] : []).entries()) {
+    if (k === 'prendas') avance(i, r.prendas.length);
+    const d = LIMPIO[k](x); if (!d) continue;
+    d.m = horas(x.m); const mio = hay[k].get(x.id), t = borrados[k][x.id];
+    if (mio) {
+      const c = fundir(mio, d) || {}; if (Object.keys(c).some(f => f !== 'm')) n.cambios++;
+      if (k === 'prendas' && !mio.img && x.foto) c.img = await subirTexto(x.foto);
+      if (Object.keys(c).length) { await completar(k, x.id, c); hay[k].set(x.id, { ...mio, ...c }); }
+      continue;
+    }
+    if (estaBorrado(d, t)) { if (!traer) { n.noVolvieron[k]++; continue; } d.m._ = Math.max(Date.now(), t + 1); }
+    if (k === 'outfits' && !(d.prendas = d.prendas.filter(viva)).length) continue;
+    if (k === 'prendas') d.img = await subirTexto(x.foto);
+    await escribir(k, x.id, d); hay[k].set(x.id, d); n[k]++;
+  }
+  // un outfit de aquí puede tener una prenda que se borró en el otro aparato
+  for (const [id, o] of hay.outfits) { const q = o.prendas.filter(viva); if (q.length < o.prendas.length) await (q.length ? completar('outfits', id, { prendas: q }) : sacar('outfits', id)); }
   return n;
 }
