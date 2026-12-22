@@ -1,5 +1,5 @@
 // Foto -> PNG recortado sin fondo. Si el recorte falla devuelve la foto original con `aviso`.
-import { limpiarMascara, caja, colorDominante } from './logica.js';
+import { limpiarMascara, caja, colorDominante, verEstampado, TELA } from './logica.js';
 const LADO = 900, SALIDA = 640;
 let obrero, cuenta = 0, oir = () => {};
 const espera = new Map();
@@ -34,7 +34,13 @@ function ajustar(c, b) {
   ctx(s).drawImage(c, b.x, b.y, b.w, b.h, 0, 0, s.width, s.height);
   return s;
 }
-/** {png, original, color, aviso} — `png` puede ser igual a `original` si no hubo recorte */
+function tela(f, w, h) {
+  const k = Math.min(1, TELA / Math.max(w, h)), c = lienzo(w * k, h * k), x = ctx(c); x.drawImage(f, 0, 0, c.width, c.height);
+  return verEstampado(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+}
+/** Lo mismo para una foto ya guardada: true, false, o null si trae fondo */
+export async function mirarTela(url) { const im = new Image(); im.src = url; await im.decode(); return tela(im, im.naturalWidth, im.naturalHeight); }
+/** {png, original, color, estampado, aviso} — `png` puede ser igual a `original` si no hubo recorte */
 export async function recortar(archivo) {
   const c = await abrirFoto(archivo), w = c.width, h = c.height, x = ctx(c), todo = { x: 0, y: 0, w, h };
   const original = await aBlob(ajustar(c, todo), 'image/jpeg', 0.86);
@@ -54,7 +60,8 @@ export async function recortar(archivo) {
   if (aviso) return { png: original, original, color: '', aviso };
   const d = x.getImageData(0, 0, w, h).data, b = caja(d, w, h, 4, 3);
   if (!b) return { png: original, original, color: '', aviso: 'No encontré la prenda' };
-  return { png: await aBlob(ajustar(c, b)), original, color: colorDominante(d), aviso: '' };
+  const s = ajustar(c, b);
+  return { png: await aBlob(s), original, color: colorDominante(d), estampado: tela(s, s.width, s.height), aviso: '' };
 }
 /** JPEG chico sobre gris claro, para que Claude ponga las etiquetas */
 export async function miniatura(blob) {

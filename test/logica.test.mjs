@@ -111,3 +111,49 @@ test('hora de 12 y cielo para todos los códigos', () => {
   for (const c of [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]) for (const d of [true, false]) { const [t, i] = L.cielo(c, d); a.ok(t && t.length <= 15, c + t); a.match(i, /^i-/); }
   a.deepEqual(L.cielo(0, false), ['Despejado', 'i-luna']); a.equal(L.cielo(81)[0], 'Aguaceros'); a.equal(L.cielo(75)[0], 'Nieve'); a.equal(L.cielo(63)[0], 'Lluvia');
 });
+
+// tela de mentira: 256 x 256, sin fondo por fuera del cuadro
+const tela = (f, borde = 24) => { const n = 256, d = new Uint8ClampedArray(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (x >= borde && y >= borde && x < n - borde && y < n - borde) d.set([...f(x, y), 255], (y * n + x) * 4); return d; };
+test('estampado: rayas, cuadros y puntos sí; liso, arrugas y logo no', () => {
+  const v = f => L.verEstampado(tela(f), 256, 256), W = [235, 235, 230], N = [30, 40, 80], pliegue = (x, y) => 12 * Math.sin((x + y / 3) / 22);
+  a.equal(v((x, y) => y % 24 < 12 ? W : N), true); a.equal(v((x, y) => (x % 20 < 10) ^ (y % 20 < 10) ? W : [170, 30, 40]), true); a.equal(v((x, y) => Math.hypot(x % 18 - 9, y % 18 - 9) < 4 ? W : N), true);
+  a.equal(v(() => [120, 60, 60]), false); a.equal(v((x, y) => [120, 60, 60].map(c => c + pliegue(x, y))), false); a.equal(v((x, y) => x > 105 && x < 150 && y > 70 && y < 100 && x % 8 < 4 ? W : N), false);
+});
+test('estampado: foto con fondo o casi vacía no se adivina', () => {
+  a.equal(L.verEstampado(tela(() => [9, 9, 9], 0), 256, 256), null); a.equal(L.verEstampado(new Uint8ClampedArray(256 * 256 * 4), 256, 256), null);
+});
+test('estampado: dos no van juntos, uno sí, y los accesorios no cuentan', () => {
+  const s = P('s', 'superior', { color: 'blanco', estampado: true }), i = P('i', 'inferior', { estampado: true }), z = P('z', 'calzado');
+  const c = L.combina([s, i, z]); a.equal(c.ok, false); a.equal(c.porque, 'Camisa blanca y Pantalón negro tienen estampado. Mejor solo uno.');
+  a.equal(L.combina([s, { ...i, estampado: false }, z]).ok, true); a.equal(L.combina([s, P('i', 'inferior'), z]).ok, true); a.equal(L.combina([s, P('i', 'inferior'), P('c', 'accesorio', { estampado: true })]).ok, true);
+});
+test('sugerir: con opciones lisas nunca junta dos estampados', () => {
+  const pr = ropa.map(p => ({ ...p, estampado: ['s1', 's2', 'i1', 'i2', 'ab', 'g'].includes(p.id) })), m = M(pr);
+  for (let k = 0; k < 40; k++) for (const clima of ['', 'lluvia']) for (const o of L.sugerir({ prendas: pr, hoy: '2026-12-22', semilla: k, clima })) a.ok(o.filter(id => m.get(id).estampado).length < 2, o.join());
+});
+test('estampado pasa en respaldo y etiquetas solo si es sí o no', () => {
+  a.equal(L.etiquetas({ cat: 'superior', estampado: true }).estampado, true); a.equal(L.etiquetas({ cat: 'superior', estampado: false }).estampado, false); a.ok(!('estampado' in L.etiquetas({ cat: 'superior', estampado: 'si' })));
+});
+
+const dato = x => ({ temp: 22, siente: 22, cod: 2, dia: true, max: 25, min: 17, agua: 10, ...x });
+test('clima de hoy: lluvia, calor, fresco o nada', () => {
+  const c = (x, h = 9) => L.climaDe(dato(x), h).clima;
+  a.equal(c({ cod: 61 }), 'lluvia'); a.equal(c({ cod: 95 }), 'lluvia'); a.equal(c({ cod: 53 }), 'lluvia'); a.equal(c({ agua: 70 }), 'lluvia'); a.equal(c({ agua: 70 }, 20), ''); // de noche, la lluvia del día ya pasó
+  a.equal(c({ siente: 30, max: 31 }), 'calor'); a.equal(c({ siente: 16, max: 19 }), 'fresco'); a.equal(c({ siente: 17, max: 27 }, 7), ''); // amanece frío y luego calienta
+  a.equal(c({ siente: 17, max: 27 }, 21), 'fresco'); a.equal(c({}), ''); a.equal(c({ siente: null, max: null, agua: null, temp: 29 }), 'calor');
+  a.deepEqual(L.climaDe(null, 9), { clima: '', porque: '' });
+  a.equal(L.climaDe(dato({ cod: 61 }), 9).porque, 'Está lloviendo'); a.equal(L.climaDe(dato({ agua: 70 }), 9).porque, 'Puede llover: 70 %'); a.equal(L.climaDe(dato({ temp: 18, siente: 16, max: 19 }), 9).porque, 'Hace fresco'); a.equal(L.climaDe(dato({ temp: 29, siente: 30, max: 31 }), 9).porque, 'Hace calor');
+});
+test('clima suave: prefiere, pero nunca deja sin ideas', () => {
+  const base = { hoy: '2026-12-22', clima: 'lluvia', suave: true }, pr = ropa.map(p => p.id === 's1' ? { ...p, climas: ['lluvia'] } : p.cat === 'superior' ? { ...p, climas: ['calor'] } : p);
+  for (let k = 0; k < 20; k++) { const [o] = L.sugerir({ ...base, prendas: pr, semilla: k }); a.ok(o.includes('s1') && o.includes('ab'), o.join()); }
+  const calor = ropa.map(p => ({ ...p, climas: ['calor'] })); a.equal(L.sugerir({ ...base, prendas: calor }).length, 3); a.equal(L.sugerir({ ...base, suave: false, prendas: calor }).length, 0);
+});
+test('clima suave: si ningún abrigo combina, va sin abrigo', () => {
+  const pr = [P('s', 'superior', { color: 'rojo' }), P('i', 'inferior'), P('ab', 'abrigo', { color: 'verde' })], q = { prendas: pr, hoy: '2026-12-22', clima: 'lluvia', estricto: true };
+  a.deepEqual(L.sugerir({ ...q, suave: true }), [['s', 'i']]); a.deepEqual(L.sugerir(q), []);
+  a.deepEqual(L.sugerir({ ...q, suave: true, prendas: [pr[0], pr[1], P('ab', 'abrigo')] }), [['ab', 's', 'i'].sort((x, y) => ['s', 'ab', 'i'].indexOf(x) - ['s', 'ab', 'i'].indexOf(y))]);
+});
+test('clima suave: con calor no saca abrigo', () => {
+  for (let k = 0; k < 20; k++) for (const o of L.sugerir({ prendas: ropa, hoy: '2026-12-22', clima: 'calor', suave: true, semilla: k })) a.ok(!o.includes('ab'));
+});
