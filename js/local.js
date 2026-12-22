@@ -43,6 +43,8 @@ window.miClosetLocal = true;
       document.body.append(d); d.showModal();
     }),
   };
+  // Versión nueva recién bajada: se estrena de una vez, salvo que haya algo a medias.
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (performance.now() < 15000 && !document.querySelector('dialog[open]')) location.reload(); });
   // Las fotos las sirve sw.js: hay que esperar a que tome el control antes de abrir los datos.
   const sw = (async () => {
     if (!navigator.serviceWorker) throw new Error('sin service worker');

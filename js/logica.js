@@ -115,18 +115,73 @@ export function azar(semilla) {
   for (const c of String(semilla)) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19;
   return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-export function armonia(ps) {
-  const c = ps.map(p => p.color).filter(Boolean), vivos = new Set(c.filter(x => !NEUTROS.has(x)));
-  if (!c.length) return 0;
-  let s = [0.5, 1, 0.3, -0.8][Math.min(3, vivos.size)];
-  if (new Set(c).size === 1 && c.length > 2) s -= 0.3;
-  return s;
+// ---------- qué combina
+const par = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+const pares = t => new Set(t.split(',').map(x => par(...x.trim().split('+'))));
+const VAN = pares('azul+celeste, azul+amarillo, azul+naranja, azul+rosado, azul+vino, azul+verde oliva, celeste+rosado, celeste+amarillo, celeste+naranja, celeste+vino, celeste+verde oliva, celeste+morado, verde+rosado, verde oliva+naranja, verde oliva+vino, verde oliva+amarillo, verde oliva+rosado, amarillo+morado, rosado+vino, rosado+morado, rosado+rojo');
+const CHOCAN = pares('rojo+verde, rojo+verde oliva, rojo+naranja, rojo+amarillo, rojo+morado, rojo+vino, naranja+rosado, naranja+morado, naranja+verde, naranja+vino, verde+morado, verde+vino, verde+verde oliva, morado+vino');
+const FLOJOS = pares('negro+azul marino, negro+café, gris+café, gris+beige');
+const LUZ = { negro: 0, 'azul marino': 1, vino: 1, café: 1, 'verde oliva': 2, gris: 2, azul: 2, morado: 2, rojo: 2, verde: 2, naranja: 3, rosado: 3, celeste: 3, beige: 3, amarillo: 3, blanco: 4 };
+const PESO = Object.fromEntries([['superior', 'inferior', 3], ['entero', 'calzado', 3], ['abrigo', 'superior', 2], ['abrigo', 'inferior', 2], ['abrigo', 'entero', 2], ['calzado', 'inferior', 2]].map(([a, b, n]) => [par(a, b), n]));
+const NO_JUNTAS = pares('deporte+trabajo, deporte+formal, deporte+salir, casual+formal');
+// La mezclilla (pantalón azul o celeste) se porta como neutro.
+const neutro = p => NEUTROS.has(p.color) || p.cat === 'inferior' && ['azul', 'celeste'].includes(p.color);
+function estilo(p) {
+  if (p.ocasiones?.length) return p.ocasiones;
+  const n = (p.nombre || '').toLowerCase();
+  return /deport|licra|gimnasio|jogger/.test(n) ? ['deporte'] : /corbata|\bsaco\b|\btraje\b|blazer|de vestir|tac[oó]n/.test(n) ? ['formal', 'trabajo', 'salir'] : [];
+}
+function pegan(a, b) {
+  const x = estilo(a), y = estilo(b), seria = l => l.length && l.every(o => o === 'formal' || o === 'trabajo');
+  if (a.cat === 'gorra' && seria(y) || b.cat === 'gorra' && seria(x)) return false;
+  return !x.length || !y.length || x.some(o => y.some(q => !NO_JUNTAS.has(par(o, q))));
+}
+/** {ok, nota 0-1, choque: [a, b, 'color'|'uso']}. Sin color no se castiga ni se premia. */
+export function juntar(ps) {
+  let suma = 0, peso = 0;
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+    const a = ps[i], b = ps[j], k = par(a.color || '', b.color || ''), na = neutro(a), nb = neutro(b);
+    if (!pegan(a, b)) return { ok: false, nota: 0, choque: [a, b, 'uso'] };
+    if (!na && !nb && CHOCAN.has(k)) return { ok: false, nota: 0, choque: [a, b, 'color'] };
+    const v = !a.color || !b.color ? 0.6 : a.color === b.color ? (na && nb ? 0.8 : 0.7) : na && nb ? (FLOJOS.has(k) ? 0.5 : 0.9) : na || nb ? 1 : VAN.has(k) ? 0.95 : 0.5;
+    const w = a.cat === 'accesorio' || b.cat === 'accesorio' ? 0.5 : PESO[par(a.cat, b.cat)] || 1;
+    suma += v * w; peso += w;
+  }
+  let nota = peso ? suma / peso : 0.6;
+  const de = c => ps.find(p => p.cat === c), s = de('superior'), i = de('inferior'), vivos = new Set(ps.filter(p => p.color && !neutro(p)).map(p => p.color)).size;
+  if (vivos > 3) return { ok: false, nota: 0, choque: null };
+  if (vivos === 3) nota -= 0.25;
+  if (s?.color && i?.color) { const d = Math.abs(LUZ[s.color] - LUZ[i.color]); nota += d >= 2 ? 0.05 : d === 0 && s.color !== i.color ? -0.08 : 0; }
+  if (repite(ps)) nota += 0.05;
+  if (s?.climas?.length && i?.climas?.length && !s.climas.some(c => i.climas.includes(c))) nota -= 0.2;
+  return { ok: true, nota: Math.max(0, Math.min(1, nota)), choque: null };
+}
+const repite = ps => { const s = ps.find(p => p.cat === 'superior' || p.cat === 'entero'), i = ps.find(p => p.cat === 'inferior'); return s?.color && s.color !== i?.color && ps.find(p => ['calzado', 'gorra'].includes(p.cat) && p.color === s.color); };
+const enlista = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l.at(-1);
+const mayus = t => t && t[0].toUpperCase() + t.slice(1);
+/** Lo mismo que `juntar`, en palabras: {ok, nota, nivel, porque} */
+export function combina(ps) {
+  ps = ordenar(ps); const r = juntar(ps), sin = ps.filter(p => !p.color && ['superior', 'inferior', 'entero', 'calzado'].includes(p.cat));
+  if (!r.ok) return { ...r, nivel: 'No combina', porque: !r.choque ? 'Demasiados colores fuertes juntos.' : r.choque[2] === 'uso' ? `${llamar(r.choque[0])} y ${llamar(r.choque[1])} no son para la misma ocasión.` : `${mayus(r.choque[0].color)} y ${r.choque[1].color} chocan.` };
+  if (sin.length) return { ...r, nivel: 'Falta saber un color', porque: `Póngale color a: ${enlista(sin.map(p => llamar(p).toLowerCase()))}.` };
+  const unicos = f => [...new Set(ps.filter(p => p.color && f(p)).map(p => p.color))], v = unicos(p => !neutro(p)), n = unicos(neutro).filter(c => !v.includes(c)), el = enlista(n.map(c => 'el ' + c)), s = n.length > 1;
+  const flojo = !v.length && n.length === 2 && FLOJOS.has(par(...n));
+  let t = !v.length ? (flojo ? `${mayus(enlista(n))} se parecen mucho: falta contraste.` : s ? `${mayus(enlista(n))}: neutros, van bien juntos.` : `Todo en ${n[0]}.`)
+    : v.length === 1 ? (n.length ? `El ${v[0]} se luce y ${el} lo acompaña${s ? 'n' : ''}.` : `Todo en ${v[0]}.`)
+    : v.length === 2 ? (VAN.has(par(...v)) ? `${mayus(v[0])} y ${v[1]} se llevan bien${n.length ? `; ${el} equilibra${s ? 'n' : ''}` : ''}.` : `${mayus(v[0])} y ${v[1]} pasan, sin lucirse.`)
+    : `${mayus(enlista(v))}: atrevido, pero no chocan.`;
+  const eco = repite(ps), arriba = ps.find(p => p.cat === 'superior' || p.cat === 'entero');
+  if (eco) t += ` ${eco.cat === 'calzado' ? 'Los zapatos repiten' : 'La gorra repite'} el color de ${arriba.cat === 'superior' ? 'la camisa' : 'el entero'}.`.replace('de el ', 'del ');
+  const con = ps.filter(p => p.ocasiones?.length), oca = con.length > 1 && OCASIONES.find(([k]) => con.every(p => p.ocasiones.includes(k)));
+  if (oca) t += ` Todo sirve para ${{ casual: 'andar casual', trabajo: 'el trabajo', salir: 'salir', deporte: 'hacer deporte', formal: 'algo formal' }[oca[0]]}.`;
+  return { ...r, nivel: r.nota >= 0.85 ? 'Combina muy bien' : r.nota >= 0.68 ? 'Combina bien' : 'Pasa, sin lucirse', porque: t };
 }
 /**
  * Hasta `n` outfits. Nunca usa ropa sucia ni repite un núcleo usado o planeado
  * entre hoy-14 y hoy+7. `fijas`: ids que deben quedar (botón Completar).
+ * `estricto`: solo lo que combina. `evitar`: núcleos ya vistos.
  */
-export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', semilla = '', n = 3, fijas = [] }) {
+export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', semilla = '', n = 3, fijas = [], estricto = false, evitar = [] }) {
   const porId = new Map(prendas.map(p => [p.id, p])), r = azar(hoy + semilla), u = usos(dias);
   const vale = (lista, v) => !v || !lista?.length || lista.includes(v);
   const fijo = fijas.map(id => porId.get(id)).filter(Boolean), hay = c => fijo.filter(p => p.cat === c);
@@ -137,7 +192,7 @@ export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', sem
   }));
   const top = (c, k) => hay(c).length ? [null] : libres.filter(p => p.cat === c).sort((a, b) => nota.get(b.id) - nota.get(a.id)).slice(0, k);
   const o1 = l => l.length ? l : [null];
-  const usados = new Set(dias.filter(d => { const x = diasEntre(d.id, hoy); return x <= 14 && x >= -7; }).map(d => nucleo(d.prendas || [], porId)));
+  const usados = new Set(dias.filter(d => { const x = diasEntre(d.id, hoy); return x <= 14 && x >= -7; }).map(d => nucleo(d.prendas || [], porId)).concat(evitar));
   const bases = [];
   if (!hay('entero').length) for (const s of top('superior', 12)) for (const i of top('inferior', 12)) bases.push([s, i]);
   if (!hay('superior').length && !hay('inferior').length) for (const e of top('entero', 6)) bases.push([e]);
@@ -147,7 +202,8 @@ export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', sem
   for (const b of bases) for (const z of zap) for (const a of abr) {
     const ps = [...fijo, ...[...b, z, a].filter(Boolean)];
     if (usados.has(nucleo(ps.map(p => p.id), porId))) continue;
-    cand.push({ ps, nota: ps.reduce((s, p) => s + nota.get(p.id), 0) / ps.length + armonia(ps) });
+    const j = juntar(ps); if (estricto && !j.ok) continue;
+    cand.push({ ps, nota: ps.reduce((s, p) => s + nota.get(p.id), 0) / ps.length + (j.ok ? j.nota * (estricto ? 4 : 2.5) : -3) });
   }
   const salida = [], gasto = new Map();
   while (salida.length < n && cand.length) {
@@ -158,7 +214,7 @@ export function sugerir({ prendas, dias = [], hoy, clima = '', ocasion = '', sem
     }
     const ps = [...mejor.ps];
     // extras: se rifan para que no salga siempre lo mismo
-    const extra = l => { const e = l.filter(p => p && !ps.includes(p)).sort((a, b) => (gasto.get(a.id) || 0) - (gasto.get(b.id) || 0) || nota.get(b.id) - nota.get(a.id))[0]; if (e && armonia([...ps, e]) >= armonia(ps) - 0.4) ps.push(e); };
+    const extra = l => { const e = l.filter(p => p && !ps.includes(p)).sort((a, b) => (gasto.get(a.id) || 0) - (gasto.get(b.id) || 0) || nota.get(b.id) - nota.get(a.id))[0]; if (!e) return; const j = juntar([...ps, e]); if (j.ok && j.nota >= juntar(ps).nota - 0.08) ps.push(e); };
     if (ocasion !== 'formal' && r() < 0.5) extra(gor);
     if (r() < 0.7) extra(acc);
     for (const p of ps) gasto.set(p.id, (gasto.get(p.id) || 0) + 1);
