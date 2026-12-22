@@ -1,5 +1,5 @@
 // Abre sin internet y sirve las fotos guardadas en el teléfono.
-const V = 'mi-closet-app-3b8ad1662d', FOTOS = 'mi-closet-fotos', LIB = 'mi-closet-lib-1';
+const V = 'mi-closet-app-f77cb4abb4', FOTOS = 'mi-closet-fotos', LIB = 'mi-closet-lib-1';
 const BASE = ["css/app.css","icono-180.png","icono-512.png","index.html","js/app.js","js/clima.js","js/datos.js","js/local.js","js/logica.js","js/movimiento.js","js/recorte-worker.js","js/recorte.js","letra.woff2","lib/ort.js","manifest.webmanifest"];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('mi-closet-') && ![V, FOTOS, LIB].includes(x)).map(x => caches.delete(x)))).then(() => clients.claim())));
