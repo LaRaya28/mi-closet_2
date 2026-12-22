@@ -62,13 +62,14 @@ export async function etiquetar(blobs) {
   for (let i = 0; i < blobs.length; i += tope) {
     const grupo = await Promise.all(blobs.slice(i, i + tope).map(miniatura));
     const r = await sample.json(`Son ${grupo.length} foto(s), cada una de una prenda de ropa o accesorio. Responda SOLO un arreglo JSON con ${grupo.length} objeto(s), en el mismo orden de las fotos:
-[{"nombre":"Camisa de lino celeste","marca":"","cat":"superior","color":"celeste","ocasiones":["casual"],"climas":["calor"]}]
+[{"nombre":"Camisa de lino celeste","marca":"","cat":"superior","color":"celeste","ocasiones":["casual"],"climas":["calor"],"estampado":false}]
 nombre: español de Costa Rica, 2 a 5 palabras, tipo y rasgo principal, sin marca.
 marca: solo si se lee o el logo es inconfundible; si no, "".
 cat: ${k(CATS)}. superior = camisa, camiseta, blusa o suéter delgado; abrigo = jacket, sudadera, saco; inferior = pantalón, short o enagua; entero = vestido o enterizo; gorra = gorra, gorro o sombrero; accesorio = reloj, anteojos, cadena, faja, bolso, medias.
 color: el principal, uno de ${COLORES.join(' | ')}.
 ocasiones: una o varias de ${k(OCASIONES)}.
-climas: una o varias de ${k(CLIMAS)}; las tres si sirve siempre.`, { images: grupo, modelTier: 'quick' });
+climas: una o varias de ${k(CLIMAS)}; las tres si sirve siempre.
+estampado: true si tiene rayas, cuadros, flores, puntos u otro dibujo en casi toda la prenda; false si es lisa o solo tiene un logo.`, { images: grupo, modelTier: 'quick' });
     for (let j = 0; j < grupo.length; j++) salida.push(etiquetas(Array.isArray(r) ? r[j] : grupo.length === 1 ? r : null));
   }
   return salida;
