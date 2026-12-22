@@ -100,3 +100,20 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);overscroll-behav
 @media(min-width:760px){.hoja[open]{animation-name:brota}}}
 button,a,label{touch-action:manipulation}
 @media(prefers-reduced-motion:no-preference){.colgado .gancho,.colgado .flat{transform-origin:50% 0}.colgados.nuevo .colgado{animation:mece .7s ease-out;transform-origin:50% 12px}@keyframes mece{0%{transform:rotate(-2.5deg)}45%{transform:rotate(1.3deg)}100%{transform:none}}}
+
+/* iPad y Mac: todo en una columna centrada. La altura mínima deja por fuera el iPhone acostado */
+@media(min-width:744px) and (min-height:600px){
+:root{--col:948px;--pren:5;--tarj:3}
+.vista:not(#v-hoy),.cuerpo{max-width:calc(var(--col) + var(--lado)*2)}
+.vino{display:flex;flex-direction:column}.vino>*{width:100%;max-width:var(--col)}
+#v-hoy:has(#hoy-abajo:empty) .vino{min-height:calc(100dvh - var(--nav));margin-bottom:-16px}
+.ahora{display:grid;grid-template-columns:1fr auto 1fr}.ahora time{grid-column:2}#hoy-clima,.ahora .ico{grid-area:1/3;justify-self:end}#hoy-clima{margin-right:56px;max-width:calc(100% - 64px)}
+.fecha{text-align:center;margin-bottom:18px}.vino .chips{margin:0 auto 18px;max-width:var(--col)}
+.chips>:first-child,.colgado:first-child{margin-left:auto}.chips>:last-child,.colgado:last-child{margin-right:auto}
+.riel{margin-top:auto}.pie-riel{margin-bottom:auto}.colgados{margin-inline:0;padding:0}
+.colgado{flex-basis:min(305px,(100vw - var(--lado)*2 - 32px)/3,max(224px,(100dvh - 470px)*.8))}.colgado:has(.hueco){flex-basis:284px}
+#rejilla{grid-template-columns:repeat(auto-fit,calc((100% - 8px*(var(--pren) - 1))/var(--pren) - .1px));justify-content:center}
+#outfits-lista{grid-template-columns:repeat(auto-fit,calc((100% - 12px*(var(--tarj) - 1))/var(--tarj) - .1px));justify-content:center}
+.cifras{text-align:center}#v-datos>.bloque{text-align:center}#v-datos>.bloque .nota{margin-inline:auto}#v-datos>.bloque .fila,#v-datos>.bloque .cab{justify-content:center}
+}
+@media(min-width:1000px) and (min-height:600px){:root{--pren:6;--tarj:4}}
