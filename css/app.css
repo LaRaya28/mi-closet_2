@@ -93,4 +93,10 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);overscroll-behav
 .opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px 8px}
 #tostada{position:fixed;inset:auto 16px calc(var(--nav) + 12px);margin:0 auto;width:fit-content;max-width:min(460px,calc(100% - 32px));border:0;border-radius:16px;background:#260812;color:#fff;padding:6px 18px;min-height:50px;align-items:center;gap:12px;box-shadow:0 0 0 1px #ffffff2e}#tostada:popover-open{display:flex}#tostada button{color:var(--manteca);font-weight:700;min-height:44px;padding:0 10px;margin-right:-10px}
 @media(min-width:760px){.hoja{margin:auto;border-radius:22px}.colgados{padding-inline:max(var(--lado),calc(50% + var(--lado) - 442px))}.rejilla:not(.chica){grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.mesa{flex-direction:row}.tapete{width:46%}.tapete .flat{height:auto;width:min(100%,64vh);aspect-ratio:4/5}.tarjetas{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.dia{aspect-ratio:1/1.1}.dia .flat img{max-width:none}}
+@media(prefers-reduced-motion:no-preference){button,a,label{-webkit-tap-highlight-color:transparent}
+.btn,.chip,.ico,#nav a{transition:background-color .18s ease-out,color .18s ease-out}
+.hoja[open]{animation:sube .34s cubic-bezier(.32,.72,0,1)}.llena[open]{animation:brota .26s cubic-bezier(.22,.8,.3,1)}#tostada:popover-open{animation:brota .24s cubic-bezier(.22,.8,.3,1)}dialog[open]::backdrop{animation:vela .24s ease-out}
+@keyframes sube{from{translate:0 100%}}@keyframes brota{from{opacity:0;translate:0 18px}}@keyframes vela{from{opacity:0}}
+@media(min-width:760px){.hoja[open]{animation-name:brota}}}
+button,a,label{touch-action:manipulation}
 @media(prefers-reduced-motion:no-preference){.colgado .gancho,.colgado .flat{transform-origin:50% 0}.colgados.nuevo .colgado{animation:mece .7s ease-out;transform-origin:50% 12px}@keyframes mece{0%{transform:rotate(-2.5deg)}45%{transform:rotate(1.3deg)}100%{transform:none}}}
